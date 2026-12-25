@@ -1,0 +1,85 @@
+/* Splash screen: hand-written CSS, no framework */
+#splash {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
+    'Segoe UI Symbol', 'Noto Color Emoji';
+  background-image: linear-gradient(
+    to bottom right in oklab,
+    oklch(38.1% 0.176 304.987),
+    oklch(45.9% 0.187 3.815),
+    oklch(64.6% 0.222 41.116)
+  );
+  animation: splash-fade-out 0.5s ease-in-out 2.5s both;
+}
+
+.splash-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 24px;
+  animation: splash-pop 0.8s ease-out both;
+}
+
+.splash-logo {
+  position: relative;
+  animation:
+    splash-spin 2s ease-in-out both,
+    splash-pulse 2s ease-in-out both;
+}
+
+.splash-logo svg {
+  display: block;
+  width: 128px;
+  height: 128px;
+}
+
+.splash-title {
+  margin: 0;
+  color: #fff;
+  font-size: 48px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0.05em;
+  animation: splash-rise 0.8s ease-in-out 0.3s both;
+  --rise: 20px;
+}
+
+.splash-tagline {
+  margin: 0;
+  color: rgb(255 255 255 / 0.9);
+  font-size: 16px;
+  line-height: 1.5;
+  letter-spacing: 0.025em;
+  animation: splash-rise 0.8s ease-in-out 0.6s both;
+  --rise: 10px;
+}
+
+@keyframes splash-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes splash-pop {
+  from { opacity: 0; transform: scale(0.5); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes splash-spin {
+  from { rotate: 0deg; }
+  to { rotate: 360deg; }
+}
+
+@keyframes splash-pulse {
+  0%, 100% { scale: 1; }
+  50% { scale: 1.1; }
+}
+
+@keyframes splash-rise {
+  from { opacity: 0; transform: translateY(var(--rise)); }
+  to { opacity: 1; transform: translateY(0); }
+}

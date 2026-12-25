@@ -5,6 +5,8 @@ import { Label } from './ui/label';
 import { Textarea } from './ui/textarea';
 import { Ruler, TrendingUp, User } from 'lucide-react';
 import { useState } from 'react';
+import { toast } from 'sonner';
+import { findSize } from '../../lib/api';
 import {
   Select,
   SelectContent,
@@ -31,20 +33,18 @@ export function SizeFinder({
   const [bodyType, setBodyType] = useState('');
   const [recommendedSize, setRecommendedSize] = useState<string | null>(null);
 
-  const handleFindSize = () => {
+  const handleFindSize = async () => {
     const heightNum = parseInt(height);
     const weightNum = parseInt(weight);
 
     if (heightNum && weightNum) {
-      // Simple size recommendation logic
-      if (heightNum < 160 && weightNum < 60) {
-        setRecommendedSize('S');
-      } else if (heightNum < 170 && weightNum < 70) {
-        setRecommendedSize('M');
-      } else if (heightNum < 180 && weightNum < 85) {
-        setRecommendedSize('L');
-      } else {
-        setRecommendedSize('XL');
+      // Size rules live in Python (api/size.py)
+      setRecommendedSize(null);
+      try {
+        const { size } = await findSize(heightNum, weightNum);
+        setRecommendedSize(size);
+      } catch {
+        toast.error('Could not find your size. Please try again.');
       }
     }
   };

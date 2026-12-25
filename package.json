@@ -5,7 +5,10 @@
   "type": "module",
   "scripts": {
     "build": "vite build",
-    "dev": "vite"
+    "dev": "vite",
+    "preview": "vite preview",
+    "test:js": "node --test tests/chat.test.js",
+    "test:py": "python -m unittest discover -s tests"
   },
   "dependencies": {
     "@emotion/react": "11.14.0",

@@ -4,6 +4,8 @@ import { ImageWithFallback } from './figma/ImageWithFallback';
 import { ShoppingCart, Trash2, Plus, Minus, Tag, Recycle } from 'lucide-react';
 import { Input } from './ui/input';
 import { useState } from 'react';
+import { toast } from 'sonner';
+import { checkDiscount, checkout } from '../../lib/api';
 import { Switch } from './ui/switch';
 import { Label } from './ui/label';
 
@@ -43,18 +45,17 @@ export function CartDrawer({
     percentage: number;
   } | null>(null);
   const [useBuybackCredits, setUseBuybackCredits] = useState(false);
+  const [isCheckingOut, setIsCheckingOut] = useState(false);
 
-  const validCodes: Record<string, number> = {
-    PARTY20: 20,
-    SNEAKER15: 15,
-    ECO25: 25,
-    FASHION10: 10,
-  };
-
-  const handleApplyDiscount = () => {
-    const upperCode = discountCode.toUpperCase();
-    if (validCodes[upperCode]) {
-      setAppliedDiscount({ code: upperCode, percentage: validCodes[upperCode] });
+  // Discount codes are checked in Python (api/discount.py)
+  const handleApplyDiscount = async () => {
+    try {
+      const result = await checkDiscount(discountCode);
+      if (result.valid) {
+        setAppliedDiscount({ code: result.code, percentage: result.percentage });
+      }
+    } catch {
+      toast.error('Could not check the code. Please try again.');
     }
   };
 
@@ -67,12 +68,26 @@ export function CartDrawer({
   const buybackDiscount = useBuybackCredits ? Math.min(buybackCredits, subtotal - discount) : 0;
   const total = subtotal - discount - buybackDiscount;
 
-  const handleCheckout = () => {
-    // If buyback credits were used, update the remaining credits
-    if (useBuybackCredits && buybackDiscount > 0 && onBuybackCreditsUsed) {
-      onBuybackCreditsUsed(buybackDiscount);
+  // Python (api/checkout.py) recalculates the bill from the real product prices
+  const handleCheckout = async () => {
+    if (isCheckingOut) return;
+    setIsCheckingOut(true);
+    try {
+      const bill = await checkout({
+        items: items.map(({ id, quantity }) => ({ id, quantity })),
+        code: appliedDiscount?.code ?? '',
+        credits: useBuybackCredits ? buybackCredits : 0,
+      });
+      // If buyback credits were used, update the remaining credits
+      if (bill.creditsUsed > 0 && onBuybackCreditsUsed) {
+        onBuybackCreditsUsed(bill.creditsUsed);
+      }
+      onCheckout();
+    } catch {
+      toast.error('Checkout failed. Please try again.');
+    } finally {
+      setIsCheckingOut(false);
     }
-    onCheckout();
   };
 
   return (
