@@ -62,10 +62,10 @@ export function ProductDetail({
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto p-0" aria-describedby="product-detail-description">
-        <div className="grid md:grid-cols-2">
+      <DialogContent className="sm:max-w-3xl max-h-[90vh] overflow-y-auto p-0" aria-describedby="product-detail-description">
+        <div className="grid sm:grid-cols-[260px_minmax(0,1fr)]">
           {/* Image Section */}
-          <div className="relative bg-gray-100">
+          <div className="relative bg-gray-100 w-full max-w-[260px] aspect-square mx-auto mt-4 self-start sm:m-4 sm:mr-0 sm:w-auto sm:max-w-none rounded-lg overflow-hidden">
             <Button
               onClick={onClose}
               variant="ghost"
