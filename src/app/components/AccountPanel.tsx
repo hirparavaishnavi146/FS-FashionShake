@@ -4,8 +4,8 @@ import { toast } from 'sonner';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from './ui/dialog';
 import { Button } from './ui/button';
 import { Badge } from './ui/badge';
-import { cancelOrder, errorText, loadOrders } from '../../lib/api';
-import type { Account, Order } from '../../lib/types';
+import { cancelOrder, errorText, loadAccount, loadBuybacks, loadOrders, sendVerification } from '../../lib/api';
+import type { Account, Buyback, Order } from '../../lib/types';
 
 interface AccountPanelProps {
   isOpen: boolean;
@@ -13,6 +13,7 @@ interface AccountPanelProps {
   user: Account['user'];
   credits: number;
   onCreditsChanged: (credits: number) => void;
+  onPay: (order: Order) => void;
   onLogout: () => void;
 }
 
@@ -22,19 +23,34 @@ export function AccountPanel({
   user,
   credits,
   onCreditsChanged,
+  onPay,
   onLogout,
 }: AccountPanelProps) {
   const [orders, setOrders] = useState<Order[] | null>(null);
+  const [buybacks, setBuybacks] = useState<Buyback[]>([]);
   const [error, setError] = useState('');
   const [cancelling, setCancelling] = useState('');
 
   useEffect(() => {
     if (!isOpen) return;
     setError('');
-    loadOrders()
-      .then(setOrders)
+    Promise.all([loadOrders(), loadBuybacks(), loadAccount()])
+      .then(([orders, buybacks, { account }]) => {
+        if (account) onCreditsChanged(account.credits);
+        setOrders(orders);
+        setBuybacks(buybacks);
+      })
       .catch((e) => setError(errorText(e)));
   }, [isOpen]);
+
+  const handleVerify = async () => {
+    try {
+      await sendVerification();
+      toast.success('We sent you an email. Open the link in it to confirm.');
+    } catch (e) {
+      toast.error(errorText(e));
+    }
+  };
 
   const handleCancel = async (id: string) => {
     setCancelling(id);
@@ -67,6 +83,11 @@ export function AccountPanel({
           <div className="min-w-0">
             <p className="text-lg truncate">{user.name}</p>
             <p className="text-sm text-gray-600 truncate">{user.email}</p>
+            {!user.verified && (
+              <button type="button" onClick={handleVerify} className="text-sm text-purple-600 hover:underline">
+                Confirm your email
+              </button>
+            )}
             <p className="text-sm text-green-700 mt-1 flex items-center gap-1">
               <Recycle className="w-4 h-4" />
               ₹{credits.toFixed(2)} buyback credits
@@ -100,7 +121,13 @@ export function AccountPanel({
                     })}
                   </p>
                 </div>
-                <Badge className={order.status === 'Cancelled' ? 'bg-red-600' : 'bg-green-600'}>
+                <Badge className={
+                    order.status === 'Cancelled'
+                      ? 'bg-red-600'
+                      : order.status === 'Payment Pending'
+                        ? 'bg-orange-600'
+                        : 'bg-green-600'
+                  }>
                   {order.status}
                 </Badge>
               </div>
@@ -112,9 +139,19 @@ export function AccountPanel({
               <div className="flex items-center justify-between mt-2">
                 <p className="text-sm">
                   <span className="text-purple-600">₹{order.total.toFixed(2)}</span>{' '}
-                  <span className="text-gray-500">· {order.payment}</span>
+                  <span className="text-gray-500">
+                    · {order.payment}
+                    {order.paymentStatus === 'refunded' && ' (refunded)'}
+                    {['refunding', 'refund_failed'].includes(order.paymentStatus) && ' (refund in progress)'}
+                  </span>
                 </p>
-                {order.status === 'Placed' && (
+                <div className="flex gap-2 shrink-0">
+                {order.status === 'Payment Pending' && (
+                  <Button size="sm" onClick={() => onPay(order)} className="bg-purple-600 hover:bg-purple-700">
+                    Pay Now
+                  </Button>
+                )}
+                {['Placed', 'Payment Pending'].includes(order.status) && (
                   <Button
                     size="sm"
                     variant="outline"
@@ -124,10 +161,34 @@ export function AccountPanel({
                     Cancel Order
                   </Button>
                 )}
+                </div>
               </div>
             </div>
           ))}
         </div>
+
+        {buybacks.length > 0 && (
+          <>
+            <h3 className="flex items-center gap-2">
+              <Recycle className="w-5 h-5" />
+              My Buy-Backs
+            </h3>
+            {buybacks.map((sale) => (
+              <div key={sale.reference} className="bg-gray-50 rounded-lg p-4 flex items-center justify-between text-sm">
+                <p>
+                  {sale.reference} · {sale.quantity} items · ₹{sale.credits}
+                </p>
+                <Badge
+                  className={
+                    sale.status === 'Approved' ? 'bg-green-600' : sale.status === 'Rejected' ? 'bg-red-600' : 'bg-orange-600'
+                  }
+                >
+                  {sale.status}
+                </Badge>
+              </div>
+            ))}
+          </>
+        )}
       </DialogContent>
     </Dialog>
   );

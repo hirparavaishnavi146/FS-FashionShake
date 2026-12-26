@@ -4,14 +4,15 @@ import { Input } from './ui/input';
 import { Label } from './ui/label';
 import { FashionShakeLogo } from './FashionShakeLogo';
 import { toast } from 'sonner';
-import { errorText, loadAccount, signIn, signUp } from '../../lib/api';
-import type { Account } from '../../lib/types';
+import { errorText, forgotPassword, loadAccount, signIn, signUp } from '../../lib/api';
+import type { Account, Features } from '../../lib/types';
 
 interface LoginPageProps {
+  features: Features | null;
   onLogin: (account: Account) => void;
 }
 
-export function LoginPage({ onLogin }: LoginPageProps) {
+export function LoginPage({ features, onLogin }: LoginPageProps) {
   const [isSignUp, setIsSignUp] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -26,7 +27,7 @@ export function LoginPage({ onLogin }: LoginPageProps) {
     setIsSending(true);
     try {
       await (isSignUp ? signUp(name, email, password) : signIn(email, password));
-      const account = await loadAccount();
+      const { account } = await loadAccount();
       if (!account) throw new Error('Please allow cookies to sign in.');
       onLogin(account);
     } catch (e) {
@@ -35,8 +36,27 @@ export function LoginPage({ onLogin }: LoginPageProps) {
     }
   };
 
-  const handleNotSetUp = (feature: string) =>
-    toast.info(`${feature} is not set up yet. Please use your email and password.`);
+  const handleSocial = (provider: 'google' | 'facebook', name: string) => {
+    if (features?.[provider]) {
+      window.location.href = `/api/oauth?provider=${provider}`;
+    } else {
+      toast.info(`${name} sign-in is not set up yet. Please use your email and password.`);
+    }
+  };
+
+  const handleForgot = async () => {
+    setError('');
+    if (!email.trim()) {
+      setError('Enter your email above, then press "Forgot password?" again');
+      return;
+    }
+    try {
+      await forgotPassword(email);
+      toast.success('If this email has an account, a link to choose a new password is on its way.');
+    } catch (e) {
+      setError(errorText(e));
+    }
+  };
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-purple-900 via-pink-800 to-orange-600 flex items-center justify-center p-4">
@@ -102,7 +122,7 @@ export function LoginPage({ onLogin }: LoginPageProps) {
               <div className="flex items-center justify-end">
                 <button
                   type="button"
-                  onClick={() => handleNotSetUp('Password reset')}
+                  onClick={handleForgot}
                   className="text-sm text-gray-600 hover:text-black transition-colors"
                 >
                   Forgot password?
@@ -149,7 +169,7 @@ export function LoginPage({ onLogin }: LoginPageProps) {
                 type="button"
                 variant="outline"
                 className="w-full"
-                onClick={() => handleNotSetUp('Google sign-in')}
+                onClick={() => handleSocial('google', 'Google')}
               >
                 Google
               </Button>
@@ -157,7 +177,7 @@ export function LoginPage({ onLogin }: LoginPageProps) {
                 type="button"
                 variant="outline"
                 className="w-full"
-                onClick={() => handleNotSetUp('Facebook sign-in')}
+                onClick={() => handleSocial('facebook', 'Facebook')}
               >
                 Facebook
               </Button>

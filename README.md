@@ -28,11 +28,14 @@
 
   | Address | Method | What it does |
   | --- | --- | --- |
-  | `/api/auth` | POST | `signup`, `login`, `logout` |
+  | `/api/auth` | POST | `signup`, `login`, `logout`, `forgot`, `reset`, `verify` |
+  | `/api/oauth` | GET | Google and Facebook login |
+  | `/api/reviews` | GET, POST | Customer reviews |
+  | `/api/admin` | GET, POST | Owner page |
   | `/api/account` | GET, POST | Read the account; save cart and favorites |
-  | `/api/orders` | GET, POST | List orders; `place`, `cancel` |
-  | `/api/buyback` | POST | Sell old clothes for credits |
-  | `/api/friends` | GET, POST | Friend voting links; `create`, `vote` |
+  | `/api/orders` | GET, POST | List orders; `place`, `pay`, `confirm`, `cancel` |
+  | `/api/buyback` | GET, POST | List and send Buy-Back requests |
+  | `/api/friends` | GET, POST | Friend voting links; `create`, `vote`, `invite` |
   | `/api/search`, `/api/size`, `/api/discount` | POST | Search, size finder, discount codes |
   | `/api/chat` | POST | Chatbot (JavaScript) |
 
@@ -41,6 +44,8 @@
   1. In your Vercel project, open **Storage** and add a Postgres database such as Neon.
   2. Connect it to this project. This sets `DATABASE_URL`.
   3. Deploy again. The tables are created automatically.
+
+  For the owner page, emails, online payment and Google or Facebook login, follow [SETUP.md](SETUP.md).
 
   ## Tests
 

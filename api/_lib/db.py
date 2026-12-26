@@ -30,6 +30,23 @@ TABLES = [
     """CREATE TABLE IF NOT EXISTS votes (
         id TEXT PRIMARY KEY, review TEXT NOT NULL REFERENCES reviews(token), name TEXT NOT NULL,
         vote TEXT NOT NULL, comment TEXT NOT NULL, created BIGINT NOT NULL)""",
+    """CREATE TABLE IF NOT EXISTS social_logins (
+        provider TEXT NOT NULL, subject TEXT NOT NULL, user_id TEXT NOT NULL REFERENCES users(id),
+        PRIMARY KEY (provider, subject))""",
+    """CREATE TABLE IF NOT EXISTS verified_users (user_id TEXT PRIMARY KEY REFERENCES users(id))""",
+    """CREATE TABLE IF NOT EXISTS email_links (
+        token TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), kind TEXT NOT NULL,
+        created BIGINT NOT NULL, expires BIGINT NOT NULL)""",
+    """CREATE TABLE IF NOT EXISTS invites (user_id TEXT NOT NULL REFERENCES users(id), at BIGINT NOT NULL)""",
+    """CREATE TABLE IF NOT EXISTS payments (
+        order_id TEXT PRIMARY KEY REFERENCES orders(id), provider_order TEXT NOT NULL,
+        payment_id TEXT NOT NULL DEFAULT '', status TEXT NOT NULL)""",
+    """CREATE TABLE IF NOT EXISTS buyback_status (
+        buyback_id TEXT PRIMARY KEY REFERENCES buybacks(id), status TEXT NOT NULL)""",
+    """CREATE TABLE IF NOT EXISTS product_reviews (
+        id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), product_id INTEGER NOT NULL,
+        rating INTEGER NOT NULL, comment TEXT NOT NULL, created BIGINT NOT NULL,
+        UNIQUE (user_id, product_id))""",
 ]
 
 _ready = set()

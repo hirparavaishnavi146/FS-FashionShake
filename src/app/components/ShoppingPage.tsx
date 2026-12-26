@@ -33,7 +33,8 @@ import { FashionShakeLogo } from './FashionShakeLogo';
 import { toast } from 'sonner';
 import { AccountPanel } from './AccountPanel';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from './ui/sheet';
-import { ApiError, errorText, saveAccount, signOut } from '../../lib/api';
+import { ApiError, confirmPayment, errorText, saveAccount, signOut, startPayment } from '../../lib/api';
+import { openPayment } from '../../lib/razorpay.js';
 import { fillCart, products } from '../../lib/products';
 import type { Account, CartItem, Order, Product } from '../../lib/types';
 import { useProductSearch } from '../../lib/useProductSearch';
@@ -41,11 +42,12 @@ import { useProductSearch } from '../../lib/useProductSearch';
 interface ShoppingPageProps {
   account: Account;
   onSignedOut: () => void;
+  onOpenOwnerPage: () => void;
 }
 
 const categories = ['All', 'Men', 'Women', 'Shoes', 'Formal', 'Casual'];
 
-export function ShoppingPage({ account, onSignedOut }: ShoppingPageProps) {
+export function ShoppingPage({ account, onSignedOut, onOpenOwnerPage }: ShoppingPageProps) {
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [favorites, setFavorites] = useState<number[]>(account.favorites);
@@ -98,17 +100,32 @@ export function ShoppingPage({ account, onSignedOut }: ShoppingPageProps) {
     }
   };
 
-  const handleCreditsAdded = (added: number, credits: number) => {
-    setBuybackCredits(credits);
-    toast.success(`₹${added} buyback credits added to your account!`, {
-      description: 'Use them on your next purchase',
-    });
+  // Close our windows first: they would block clicks inside Razorpay's window
+  const handlePay = async (order: Order) => {
+    setShowCart(false);
+    setShowAccount(false);
+    try {
+      const { checkout } = await startPayment(order.id);
+      if (checkout) {
+        await openPayment({ checkout, ...account.user, phone: order.address.phone });
+      }
+      const { order: latest } = await confirmPayment(order.id);
+      if (latest.status === 'Placed') {
+        toast.success(`Payment received! Order ${order.id} placed.`);
+      } else {
+        toast.info('Payment is not complete. Use Pay Now in My Orders to try again.');
+      }
+    } catch (e) {
+      toast.error(errorText(e));
+    }
+    setShowAccount(true);
   };
 
   const handleOrderPlaced = (order: Order, credits: number) => {
     setCart([]);
     setBuybackCredits(credits);
-    toast.success(`Order ${order.id} placed!`);
+    if (order.status === 'Payment Pending') handlePay(order);
+    else toast.success(`Order ${order.id} placed!`);
   };
 
   const toggleFavorite = (id: number) => {
@@ -204,7 +221,13 @@ export function ShoppingPage({ account, onSignedOut }: ShoppingPageProps) {
   const withProduct = (open: () => void) =>
     selectedProduct ? open() : toast.info('Choose a product first, then try again');
 
+  const openOwnerPage = async () => {
+    await saving.current;
+    onOpenOwnerPage();
+  };
+
   const menuItems = [
+    ...(account.user.isOwner ? [{ label: 'Owner Page', open: openOwnerPage }] : []),
     { label: 'My Account & Orders', open: () => setShowAccount(true) },
     { label: 'Shopping Cart', open: () => setShowCart(true) },
     { label: 'Buy-Back Program', open: () => setShowBuyBack(true) },
@@ -587,6 +610,7 @@ export function ShoppingPage({ account, onSignedOut }: ShoppingPageProps) {
         onRemoveItem={removeFromCart}
         onOrderPlaced={handleOrderPlaced}
         buybackCredits={buybackCredits}
+        canPayOnline={account.features.online}
       />
 
       {/* Account and orders */}
@@ -596,6 +620,7 @@ export function ShoppingPage({ account, onSignedOut }: ShoppingPageProps) {
         user={account.user}
         credits={buybackCredits}
         onCreditsChanged={setBuybackCredits}
+        onPay={handlePay}
         onLogout={handleLogout}
       />
 
@@ -716,7 +741,6 @@ export function ShoppingPage({ account, onSignedOut }: ShoppingPageProps) {
       <BuyBackProgram
         isOpen={showBuyBack}
         onClose={() => setShowBuyBack(false)}
-        onCreditsAdded={handleCreditsAdded}
       />
     </div>
   );

@@ -21,7 +21,10 @@ export function getBotResponse(userMessage) {
     return "I can help you find your perfect size! Our smart size finder uses your measurements. What's your height and weight? Or you can check individual product pages for detailed size charts.";
   }
   if (lowerMessage.includes('payment') || lowerMessage.includes('pay')) {
-    return "We currently accept Cash on Delivery: you pay when your order arrives. Having trouble with checkout? Let me know!";
+    const online = process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET;
+    return online
+      ? 'You can pay online with UPI, card or net banking, or choose Cash on Delivery. Having trouble with checkout? Let me know!'
+      : 'We currently accept Cash on Delivery: you pay when your order arrives. Having trouble with checkout? Let me know!';
   }
   if (lowerMessage.includes('return') || lowerMessage.includes('exchange')) {
     return "We offer easy 30-day returns and exchanges! Plus, check out our buy-back program for sustainable fashion. You can sell your old clothes back to us!";

@@ -1,11 +1,17 @@
 // Vite plugin: lets `npm run dev` serve the api/ folder the way Vercel does.
 import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { POST as chat } from '../api/chat.js';
 
 const PYTHON_PORT = 8001;
 
 export function localApi() {
   const setup = (server) => {
+    // Your own keys, if you made a .env file (see SETUP.md)
+    const envFile = join(server.config.root, '.env');
+    if (existsSync(envFile)) process.loadEnvFile(envFile);
+
     const command = process.platform === 'win32' ? 'python' : 'python3';
     const python = spawn(command, ['dev/python_api.py', String(PYTHON_PORT)], {
       cwd: server.config.root,
@@ -23,9 +29,11 @@ export function localApi() {
       for await (const chunk of req) chunks.push(chunk);
       const init = {
         method: req.method,
+        redirect: 'manual',
         headers: {
           'Content-Type': req.headers['content-type'] ?? '',
           Cookie: req.headers.cookie ?? '',
+          'X-Forwarded-Host': req.headers.host ?? '',
         },
         body: req.method === 'POST' ? Buffer.concat(chunks) : undefined,
       };
@@ -40,8 +48,10 @@ export function localApi() {
       }
       res.statusCode = reply.status;
       res.setHeader('Content-Type', reply.headers.get('Content-Type') ?? 'text/plain');
-      const cookie = reply.headers.get('Set-Cookie');
-      if (cookie) res.setHeader('Set-Cookie', cookie);
+      const cookies = reply.headers.getSetCookie();
+      if (cookies.length) res.setHeader('Set-Cookie', cookies);
+      const location = reply.headers.get('Location');
+      if (location) res.setHeader('Location', location);
       res.end(await reply.text());
     });
   };

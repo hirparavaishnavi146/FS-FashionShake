@@ -1,5 +1,6 @@
 """Request handling shared by the Python functions."""
 import json
+import os
 import sys
 import traceback
 from http.cookies import CookieError, SimpleCookie
@@ -21,6 +22,10 @@ class ApiError(Exception):
         self.status = status
 
 
+class Redirect(Exception):
+    """Raise inside get() to send the browser to another page."""
+
+
 class JsonHandler(BaseHTTPRequestHandler):
     """Functions define get(query) and/or post(data). A ValueError becomes a 400 reply."""
 
@@ -37,6 +42,13 @@ class JsonHandler(BaseHTTPRequestHandler):
             return ""
         return found.value if found else ""
 
+    def site_url(self):
+        """Address of this website, used in emails and sign-in links."""
+        if os.environ.get("SITE_URL"):
+            return os.environ["SITE_URL"].rstrip("/")
+        host = self.headers.get("X-Forwarded-Host") or self.headers.get("Host", "")
+        return ("https://" if os.environ.get("VERCEL") else "http://") + host
+
     def _body(self):
         # Other websites cannot send JSON with a visitor's cookie, so insist on it
         if self.headers.get("Content-Type", "").split(";")[0].strip() != "application/json":
@@ -50,9 +62,12 @@ class JsonHandler(BaseHTTPRequestHandler):
         return data
 
     def _answer(self, work):
-        self.set_cookie = None
+        self.set_cookies = []
+        location = None
         try:
             status, reply = 200, work()
+        except Redirect as redirect:
+            status, reply, location = 302, {}, str(redirect)
         except ApiError as error:
             status, reply = error.status, {"error": str(error)}
         except ValueError as error:
@@ -67,8 +82,11 @@ class JsonHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(payload)))
         self.send_header("Cache-Control", "no-store")
-        if self.set_cookie and status == 200:
-            self.send_header("Set-Cookie", self.set_cookie)
+        if location:
+            self.send_header("Location", location)
+        if status < 400:
+            for cookie in self.set_cookies:
+                self.send_header("Set-Cookie", cookie)
         self.end_headers()
         self.wfile.write(payload)
 

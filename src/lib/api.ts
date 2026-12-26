@@ -1,5 +1,15 @@
 // TypeScript client for the functions in api/
-import type { Account, Address, CartLine, FriendReviewData, Order } from './types';
+import type {
+  Account,
+  Address,
+  Buyback,
+  CartLine,
+  Features,
+  FriendReviewData,
+  Order,
+  OwnerData,
+  ReviewList,
+} from './types';
 
 export class ApiError extends Error {
   constructor(message: string, public status: number) {
@@ -39,7 +49,15 @@ export const signIn = (email: string, password: string) =>
   send('auth', { action: 'login', email, password });
 export const signOut = () => send('auth', { action: 'logout' });
 export const loadAccount = () =>
-  send<Account | { user: null }>('account').then((reply) => (reply.user ? (reply as Account) : null));
+  send<Account | { user: null; features: Features }>('account').then((reply) => ({
+    account: reply.user ? (reply as Account) : null,
+    features: reply.features,
+  }));
+export const forgotPassword = (email: string) => send('auth', { action: 'forgot', email });
+export const resetPassword = (token: string, password: string) =>
+  send('auth', { action: 'reset', token, password });
+export const verifyEmail = (token: string) => send('auth', { action: 'verify', token });
+export const sendVerification = () => send('auth', { action: 'send-verification' });
 export const saveAccount = (cart: CartLine[], favorites: number[]) =>
   send('account', { cart, favorites }, { keepalive: true });
 
@@ -59,20 +77,41 @@ export interface OrderRequest {
   items: CartLine[];
   code: string;
   useCredits: boolean;
+  payment: 'cod' | 'online';
   address: Address;
 }
 export const placeOrder = (order: OrderRequest) =>
   send<{ order: Order; credits: number }>('orders', { action: 'place', ...order });
 export const cancelOrder = (id: string) =>
   send<{ order: Order; credits: number }>('orders', { action: 'cancel', id });
+export const startPayment = (id: string) =>
+  send<{ order: Order; checkout?: { key: string; order_id: string; amount: number } }>('orders', {
+    action: 'pay',
+    id,
+  });
+export const confirmPayment = (id: string) => send<{ order: Order }>('orders', { action: 'confirm', id });
 export const loadOrders = () => send<{ orders: Order[] }>('orders').then((r) => r.orders);
 
 // Buy-back and friend votes
 export const sellClothes = (quantity: number, description: string, photos: string[]) =>
-  send<{ reference: string; added: number; credits: number }>('buyback', { quantity, description, photos });
+  send<{ reference: string }>('buyback', { quantity, description, photos });
+export const loadBuybacks = () => send<{ buybacks: Buyback[] }>('buyback').then((r) => r.buybacks);
+export const inviteFriend = (token: string, email: string) =>
+  send('friends', { action: 'invite', token, email });
 export const createFriendReview = (productId: number) =>
   send<FriendReviewData>('friends', { action: 'create', productId });
 export const loadFriendReview = (token: string) =>
   send<FriendReviewData>(`friends?token=${encodeURIComponent(token)}`);
 export const voteForFriend = (token: string, name: string, vote: 'yes' | 'no', comment: string) =>
   send<FriendReviewData>('friends', { action: 'vote', token, name, vote, comment });
+
+// Reviews
+export const loadReviews = (productId: number) => send<ReviewList>(`reviews?productId=${productId}`);
+export const sendReview = (productId: number, rating: number, comment: string) =>
+  send<ReviewList>('reviews', { productId, rating, comment });
+
+// Owner page
+export const loadOwnerPage = () => send<OwnerData>('admin');
+export const ownerAction = (action: string, id: string) => send<OwnerData>('admin', { action, id });
+export const loadBuybackPhotos = (id: string) =>
+  send<{ photos: string[] }>(`admin?photos=${encodeURIComponent(id)}`).then((r) => r.photos);

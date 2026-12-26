@@ -12,10 +12,9 @@ import { shrinkPhoto } from '../../lib/photos.js';
 interface BuyBackProgramProps {
   isOpen: boolean;
   onClose: () => void;
-  onCreditsAdded?: (added: number, credits: number) => void;
 }
 
-export function BuyBackProgram({ isOpen, onClose, onCreditsAdded }: BuyBackProgramProps) {
+export function BuyBackProgram({ isOpen, onClose }: BuyBackProgramProps) {
   const [step, setStep] = useState(1);
   const [numberOfItems, setNumberOfItems] = useState('');
   const [description, setDescription] = useState('');
@@ -57,7 +56,6 @@ export function BuyBackProgram({ isOpen, onClose, onCreditsAdded }: BuyBackProgr
     try {
       const sale = await sellClothes(parseInt(numberOfItems), description, photos);
       setReference(sale.reference);
-      onCreditsAdded?.(sale.added, sale.credits);
       setStep(3);
     } catch (e) {
       toast.error(errorText(e));
@@ -231,7 +229,7 @@ export function BuyBackProgram({ isOpen, onClose, onCreditsAdded }: BuyBackProgr
                   <div>
                     <p className="text-sm mb-1">Get Your Credits</p>
                     <p className="text-xs text-gray-600">
-                      Credits added instantly to your account
+                      Credits are added when your items are approved
                     </p>
                   </div>
                 </div>
@@ -290,16 +288,16 @@ export function BuyBackProgram({ isOpen, onClose, onCreditsAdded }: BuyBackProgr
                   </div>
 
                   <p className="text-xs text-gray-600">
-                    For demo purposes, ₹{calculatedCredit} has been added to your account instantly!
+                    Follow this request in My Account.
                   </p>
                 </div>
 
                 <div className="bg-green-50 border border-green-200 rounded-lg p-4 mb-6">
                   <p className="text-sm text-green-700 mb-2">
-                    ✓ Shipping label will be sent to your email
+                    ✓ Details are sent to your email
                   </p>
                   <p className="text-sm text-green-700">
-                    ✓ Credits can be used immediately on your next purchase
+                    ✓ Approved credits can be used on your next purchase
                   </p>
                 </div>
 

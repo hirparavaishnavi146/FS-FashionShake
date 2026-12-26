@@ -18,6 +18,7 @@ interface CartDrawerProps {
   onRemoveItem: (id: number, size: string) => void;
   onOrderPlaced: (order: Order, credits: number) => void;
   buybackCredits?: number;
+  canPayOnline: boolean;
 }
 
 const addressFields: {
@@ -57,6 +58,7 @@ export function CartDrawer({
   onRemoveItem,
   onOrderPlaced,
   buybackCredits = 0,
+  canPayOnline,
 }: CartDrawerProps) {
   const [discountCode, setDiscountCode] = useState('');
   const [appliedDiscount, setAppliedDiscount] = useState<{
@@ -67,6 +69,7 @@ export function CartDrawer({
   const [isCheckingOut, setIsCheckingOut] = useState(false);
   const [step, setStep] = useState<'cart' | 'address' | 'done'>('cart');
   const [order, setOrder] = useState<Order | null>(null);
+  const [payment, setPayment] = useState<'cod' | 'online'>('cod');
   const [orderKey, setOrderKey] = useState('');
   const [address, setAddress] = useState<Address>({
     name: '',
@@ -122,9 +125,14 @@ export function CartDrawer({
         code: appliedDiscount?.code ?? '',
         useCredits: useBuybackCredits,
         address,
+        payment: canPayOnline ? payment : 'cod',
       });
-      setOrder(order);
-      setStep('done');
+      if (order.status === 'Payment Pending') {
+        setStep('cart'); // the shop closes this window and opens Razorpay
+      } else {
+        setOrder(order);
+        setStep('done');
+      }
       setAppliedDiscount(null);
       setDiscountCode('');
       setUseBuybackCredits(false);
@@ -158,7 +166,8 @@ export function CartDrawer({
               <h3 className="text-2xl mb-2">Order Placed!</h3>
               <p className="text-xl tracking-wider text-purple-600 mb-2">{order.id}</p>
               <p className="text-gray-600 mb-6">
-                Pay ₹{order.total.toFixed(2)} in cash when it arrives. You can see it in My Orders.
+                {order.total > 0 && `Pay ₹${order.total.toFixed(2)} in cash when it arrives. `}
+                You can see it in My Orders.
               </p>
               <Button onClick={handleClose}>Continue Shopping</Button>
             </div>
@@ -178,8 +187,25 @@ export function CartDrawer({
                   />
                 </div>
               ))}
+              <fieldset className="space-y-2">
+                <legend className="mb-2">Payment</legend>
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="radio" name="payment" checked={payment === 'cod'} onChange={() => setPayment('cod')} />
+                  Cash on Delivery
+                </label>
+                <label className={`flex items-center gap-2 text-sm ${canPayOnline ? '' : 'text-gray-400'}`}>
+                  <input
+                    type="radio"
+                    name="payment"
+                    disabled={!canPayOnline}
+                    checked={payment === 'online'}
+                    onChange={() => setPayment('online')}
+                  />
+                  Pay Online (UPI, card, net banking){!canPayOnline && ' - not available yet'}
+                </label>
+              </fieldset>
               <div className="bg-gradient-to-br from-purple-50 to-pink-50 rounded-lg p-4 flex justify-between">
-                <span>Cash on Delivery</span>
+                <span>Total</span>
                 <span className="text-purple-600">₹{total.toFixed(2)}</span>
               </div>
             </form>
@@ -369,7 +395,7 @@ export function CartDrawer({
               disabled={isCheckingOut}
               className="flex-1 bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700"
             >
-              Place Order
+              {payment === 'online' && canPayOnline && total > 0 ? 'Continue to Payment' : 'Place Order'}
             </Button>
           </div>
         )}

@@ -5,7 +5,7 @@ import { ImageWithFallback } from './figma/ImageWithFallback';
 import { Users, Send, ThumbsUp, ThumbsDown, Share2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { createFriendReview, errorText, loadFriendReview } from '../../lib/api';
+import { ApiError, createFriendReview, errorText, inviteFriend, loadFriendReview } from '../../lib/api';
 import type { FriendReviewData } from '../../lib/types';
 
 interface FriendReviewProps {
@@ -56,14 +56,26 @@ export function FriendReview({
 
   const link = review ? `${window.location.origin}/?vote=${review.token}` : '';
 
-  const handleSend = () => {
-    if (friendEmail.trim() && link) {
+  const handleSend = async () => {
+    if (friendEmail.trim() && review) {
+      const email = friendEmail.trim();
+      try {
+        await inviteFriend(review.token, email);
+        setSent(true);
+        setFriendEmail('');
+        setTimeout(() => setSent(false), 3000);
+        return;
+      } catch (e) {
+        // 403: the shop cannot send for this account yet, so use the person's own mail app
+        if (!(e instanceof ApiError && e.status === 403)) {
+          toast.error(errorText(e));
+          return;
+        }
+      }
       const subject = encodeURIComponent(`Should I buy this? ${productName}`);
       const body = encodeURIComponent(`Please vote Yes or No on this outfit: ${link}`);
-      window.location.href = `mailto:${encodeURIComponent(friendEmail.trim())}?subject=${subject}&body=${body}`;
-      setSent(true);
-      setFriendEmail('');
-      setTimeout(() => setSent(false), 6000);
+      window.location.href = `mailto:${encodeURIComponent(email)}?subject=${subject}&body=${body}`;
+      toast.info('Press send in your mail app. Confirm your email in My Account to send from here.');
     }
   };
 
@@ -135,7 +147,7 @@ export function FriendReview({
                   </Button>
                 </div>
                 {sent && (
-                  <p className="text-xs text-green-600 mt-2">✓ Email ready! Press send in your mail app.</p>
+                  <p className="text-xs text-green-600 mt-2">✓ Sent! Waiting for response...</p>
                 )}
                 <Button onClick={handleCopy} disabled={!review} variant="outline" size="sm" className="w-full mt-2">
                   Copy Link

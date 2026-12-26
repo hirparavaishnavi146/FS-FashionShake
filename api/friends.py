@@ -1,4 +1,5 @@
 """Python function: friend votes. GET /api/friends?token=, POST {"action": "create" | "vote", ...}"""
+import re
 import secrets
 import sys
 import time
@@ -6,12 +7,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from _lib.accounts import require_user
+from _lib.accounts import is_verified, require_user
 from _lib.db import transaction
+from _lib.mail import email_ready, send_email
 from _lib.shop import text_field
 from _lib.web import PRODUCTS_BY_ID, ApiError, JsonHandler
 
-MAX_VOTES = 100
+MAX_VOTES, INVITES_A_DAY = 100, 5
 
 
 def show(db, token):
@@ -37,6 +39,8 @@ class handler(JsonHandler):
             return show(db, query.get("token", ""))
 
     def post(self, data):
+        if data.get("action") == "invite":
+            return self.invite(data)
         with transaction() as db:
             if data.get("action") == "create":
                 return self.create(db, data.get("productId"))
@@ -69,3 +73,30 @@ class handler(JsonHandler):
             secrets.token_hex(12), token, name, vote, comment, int(time.time()),
         )
         return show(db, token)
+
+    def invite(self, data):
+        token, email = text_field(data, "token"), text_field(data, "email").strip()
+        if not re.fullmatch(r"[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+", email):
+            raise ValueError("Enter a valid email address")
+        now = int(time.time())
+        with transaction() as db:
+            user = require_user(self, db)
+            row = db.one("SELECT product_id FROM reviews WHERE token = ? AND user_id = ?", token, user["id"])
+            if not row:
+                raise ApiError(404, "This voting link does not exist")
+            # Limits stop the shop's mailbox being used for spam
+            if not email_ready() or not is_verified(db, user["id"]):
+                raise ApiError(403, "Confirm your email first")
+            db.run("DELETE FROM invites WHERE at < ?", now - 24 * 3600)
+            if db.one("SELECT COUNT(*) AS n FROM invites WHERE user_id = ?", user["id"])["n"] >= INVITES_A_DAY:
+                raise ApiError(429, "You can email 5 friends a day. Copy the link to share it with more.")
+            db.run("INSERT INTO invites VALUES (?, ?)", user["id"], now)
+        product = PRODUCTS_BY_ID[row["product_id"]]
+        sent = send_email(
+            email, "Your friend wants your opinion",
+            [f"{user['email']} is thinking of buying: {product['name']}.", "Vote Yes or No. You do not need an account."],
+            ("Vote Now", f"{self.site_url()}/?vote={token}"),
+        )
+        if not sent:
+            raise ApiError(502, "The email could not be sent. Copy the link instead.")
+        return {"ok": True}

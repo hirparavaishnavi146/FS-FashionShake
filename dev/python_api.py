@@ -38,5 +38,6 @@ class Router(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")  # so emails print correctly on Windows
     print(f"Python API ready on http://127.0.0.1:{PORT}", flush=True)
     ThreadingHTTPServer(("127.0.0.1", PORT), Router).serve_forever()

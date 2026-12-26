@@ -14,6 +14,8 @@ import {
   X,
 } from 'lucide-react';
 import { useState } from 'react';
+import { ProductReviews } from './ProductReviews';
+import type { ReviewList } from '../../lib/types';
 
 interface Product {
   id: number;
@@ -54,26 +56,9 @@ export function ProductDetail({
   const [selectedSize, setSelectedSize] = useState('M');
   const sizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
 
-  const reviews = [
-    {
-      name: 'Sarah Johnson',
-      rating: 5,
-      comment: 'Amazing quality! Fits perfectly and looks exactly like the picture.',
-      date: '2 days ago',
-    },
-    {
-      name: 'Mike Chen',
-      rating: 4,
-      comment: 'Great product, but size runs a bit large. Highly recommend!',
-      date: '1 week ago',
-    },
-    {
-      name: 'Emma Wilson',
-      rating: 5,
-      comment: 'Love it! Eco-friendly and stylish. Will buy again!',
-      date: '2 weeks ago',
-    },
-  ];
+  const [reviews, setReviews] = useState<ReviewList | null>(null);
+  // Real customer ratings replace the shop's own rating once there are some
+  const rating = reviews?.average ?? product.rating;
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
@@ -134,7 +119,7 @@ export function ProductDetail({
                     <Star
                       key={i}
                       className={`w-4 h-4 ${
-                        i < Math.floor(product.rating)
+                        i < Math.floor(rating)
                           ? 'fill-yellow-400 text-yellow-400'
                           : 'text-gray-300'
                       }`}
@@ -142,7 +127,7 @@ export function ProductDetail({
                   ))}
                 </div>
                 <span className="text-sm text-gray-600">
-                  {product.rating} ({reviews.length} reviews)
+                  {rating} ({reviews?.count ?? 0} reviews)
                 </span>
               </div>
               <div className="flex items-baseline gap-3">
@@ -226,37 +211,7 @@ export function ProductDetail({
             </div>
 
             {/* Reviews */}
-            <div className="border-t pt-4">
-              <h3 className="text-sm mb-3">Customer Reviews</h3>
-              <div className="space-y-3 max-h-64 overflow-y-auto">
-                {reviews.map((review, idx) => (
-                  <div key={idx} className="bg-gray-50 rounded-lg p-3">
-                    <div className="flex items-center justify-between mb-2">
-                      <div className="flex items-center gap-2">
-                        <div className="w-8 h-8 bg-purple-100 rounded-full flex items-center justify-center">
-                          <span className="text-xs text-purple-600">
-                            {review.name.charAt(0)}
-                          </span>
-                        </div>
-                        <div>
-                          <p className="text-sm">{review.name}</p>
-                          <div className="flex items-center gap-1">
-                            {[...Array(review.rating)].map((_, i) => (
-                              <Star
-                                key={i}
-                                className="w-3 h-3 fill-yellow-400 text-yellow-400"
-                              />
-                            ))}
-                          </div>
-                        </div>
-                      </div>
-                      <span className="text-xs text-gray-500">{review.date}</span>
-                    </div>
-                    <p className="text-sm text-gray-600">{review.comment}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
+            <ProductReviews key={product.id} productId={product.id} onLoaded={setReviews} />
           </div>
         </div>
       </DialogContent>
