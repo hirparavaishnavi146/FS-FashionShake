@@ -249,7 +249,7 @@ export function ShoppingPage({ account, onSignedOut, onOpenOwnerPage }: Shopping
               </Button>
               <div className="flex items-center gap-2">
                 <FashionShakeLogo className="w-8 h-8" />
-                <h1 className="text-xl tracking-wide bg-gradient-to-r from-purple-600 to-pink-600 bg-clip-text text-transparent">
+                <h1 className="text-base sm:text-xl leading-[30px] whitespace-nowrap tracking-wide bg-gradient-to-r from-purple-600 to-pink-600 bg-clip-text text-transparent">
                   FASHION SHAKE
                 </h1>
               </div>
@@ -356,7 +356,7 @@ export function ShoppingPage({ account, onSignedOut, onOpenOwnerPage }: Shopping
       </div>
 
       {/* Categories */}
-      <div className="bg-white border-b sticky top-[168px] z-20">
+      <div className="bg-white border-b sticky top-[151px] z-20">
         <div className="max-w-7xl mx-auto px-4">
           <div className="flex items-center gap-2 py-3 overflow-x-auto">
             <Button
@@ -437,14 +437,14 @@ export function ShoppingPage({ account, onSignedOut, onOpenOwnerPage }: Shopping
           )}
         </div>
 
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
           {filteredProducts.map((product) => (
             <div
               key={product.id}
               className="bg-white rounded-lg overflow-hidden shadow-sm hover:shadow-md transition-shadow cursor-pointer"
               onClick={() => handleProductClick(product)}
             >
-              <div className="relative aspect-[3/4] bg-gray-100">
+              <div className="relative aspect-square bg-gray-100">
                 <ImageWithFallback
                   src={product.image}
                   alt={product.name}
