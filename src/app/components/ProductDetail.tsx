@@ -65,7 +65,8 @@ export function ProductDetail({
       <DialogContent className="sm:max-w-3xl max-h-[90vh] overflow-y-auto p-0" aria-describedby="product-detail-description">
         <div className="grid sm:grid-cols-[260px_minmax(0,1fr)]">
           {/* Image Section */}
-          <div className="relative bg-gray-100 w-full max-w-[260px] aspect-square mx-auto mt-4 self-start sm:m-4 sm:mr-0 sm:w-auto sm:max-w-none rounded-lg overflow-hidden">
+          <div className="pt-4 sm:p-5 sm:pr-0">
+          <div className="relative bg-gray-100 w-full max-w-[220px] sm:max-w-none aspect-square mx-auto rounded-lg overflow-hidden">
             <Button
               onClick={onClose}
               variant="ghost"
@@ -80,7 +81,7 @@ export function ProductDetail({
             <ImageWithFallback
               src={product.image}
               alt={product.name}
-              className="w-full h-full object-cover min-h-[400px]"
+              className="w-full h-full object-cover"
             />
             <div className="absolute top-4 left-4 flex flex-col gap-2">
               {product.isNew && <Badge className="bg-green-600">NEW</Badge>}
@@ -108,12 +109,29 @@ export function ProductDetail({
             </Button>
           </div>
 
+            {/* Product Description */}
+            <div className="mt-4 hidden sm:block">
+              <h3 className="text-sm mb-2">Product Details</h3>
+              <ul className="text-sm text-gray-600 space-y-1">
+                <li>• Premium quality fabric</li>
+                <li>• Comfortable fit for all-day wear</li>
+                <li>• Easy care - machine washable</li>
+                {product.isEco && (
+                  <li className="text-green-700">
+                    • Made from sustainable materials
+                  </li>
+                )}
+                <li>• Available in multiple sizes</li>
+              </ul>
+            </div>
+          </div>
+
           {/* Details Section */}
-          <div className="p-6 space-y-6">
+          <div className="p-5 space-y-4">
             <div>
               <p className="text-sm text-gray-500 mb-1">{product.category}</p>
-              <h2 className="text-2xl mb-2">{product.name}</h2>
-              <div className="flex items-center gap-2 mb-3">
+              <h2 className="text-2xl mb-1 pr-6">{product.name}</h2>
+              <div className="flex items-center gap-2 mb-1">
                 <div className="flex items-center gap-1">
                   {[...Array(5)].map((_, i) => (
                     <Star
@@ -142,7 +160,7 @@ export function ProductDetail({
 
             {/* Size Selection */}
             <div>
-              <div className="flex items-center justify-between mb-3">
+              <div className="flex items-center justify-between mb-2">
                 <Label className="text-sm">Select Size</Label>
                 <Button
                   onClick={onSizeFinder}
@@ -194,8 +212,8 @@ export function ProductDetail({
               </div>
             </div>
 
-            {/* Product Description */}
-            <div className="border-t pt-4">
+            {/* On phones the details come after the buttons */}
+            <div className="border-t pt-3 sm:hidden">
               <h3 className="text-sm mb-2">Product Details</h3>
               <ul className="text-sm text-gray-600 space-y-1">
                 <li>• Premium quality fabric</li>

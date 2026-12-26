@@ -17,6 +17,7 @@ export function ProductReviews({ productId, onLoaded }: ProductReviewsProps) {
   const [rating, setRating] = useState(0);
   const [comment, setComment] = useState('');
   const [isSending, setIsSending] = useState(false);
+  const [isWriting, setIsWriting] = useState(false);
 
   const show = (latest: ReviewList) => {
     setList(latest);
@@ -44,6 +45,7 @@ export function ProductReviews({ productId, onLoaded }: ProductReviewsProps) {
     setIsSending(true);
     try {
       show(await sendReview(productId, rating, comment));
+      setIsWriting(false);
       toast.success('Thank you for your review!');
     } catch (e) {
       toast.error(errorText(e));
@@ -53,10 +55,17 @@ export function ProductReviews({ productId, onLoaded }: ProductReviewsProps) {
   };
 
   return (
-    <div className="border-t pt-4">
-      <h3 className="text-sm mb-3">Customer Reviews</h3>
+    <div className="border-t pt-3">
+      <div className="flex items-center justify-between mb-2">
+        <h3 className="text-sm">Customer Reviews</h3>
+        {list?.canReview && (
+          <Button size="sm" variant="outline" onClick={() => setIsWriting(!isWriting)}>
+            {isWriting ? 'Close' : 'Write a Review'}
+          </Button>
+        )}
+      </div>
       {error && <p className="text-sm text-red-600">{error}</p>}
-      {list?.canReview && (
+      {isWriting && list && (
         <div className="bg-purple-50 rounded-lg p-3 mb-3 space-y-2">
           <div className="flex gap-1" role="radiogroup" aria-label="Your rating">
             {[1, 2, 3, 4, 5].map((star) => (
@@ -80,7 +89,8 @@ export function ProductReviews({ productId, onLoaded }: ProductReviewsProps) {
             maxLength={1000}
             value={comment}
             onChange={(e) => setComment(e.target.value)}
-            className="bg-white"
+            rows={2}
+            className="bg-white min-h-0 max-h-16"
           />
           <Button size="sm" onClick={handleSend} disabled={isSending} className="bg-purple-600 hover:bg-purple-700">
             {list.reviews.some((r) => r.mine) ? 'Update Review' : 'Post Review'}
@@ -88,10 +98,10 @@ export function ProductReviews({ productId, onLoaded }: ProductReviewsProps) {
         </div>
       )}
       {list && !list.canReview && (
-        <p className="text-xs text-gray-500 mb-3">You can write a review after you order this product.</p>
+        <p className="text-xs text-gray-500 mb-1">You can write a review after you order this product.</p>
       )}
-      {list?.count === 0 && <p className="text-sm text-gray-500">No reviews yet</p>}
-      <div className="space-y-3 max-h-64 overflow-y-auto">
+      {list?.count === 0 && !isWriting && <p className="text-sm text-gray-500">No reviews yet</p>}
+      <div className={`space-y-2 max-h-24 overflow-y-auto ${isWriting ? 'hidden' : ''}`}>
         {list?.reviews.map((review) => (
           <div key={review.id} className="bg-gray-50 rounded-lg p-3">
             <div className="flex items-center justify-between mb-2">
