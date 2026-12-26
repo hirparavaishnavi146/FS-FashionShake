@@ -66,7 +66,8 @@ export function ProductReviews({ productId, onLoaded }: ProductReviewsProps) {
       </div>
       {error && <p className="text-sm text-red-600">{error}</p>}
       {isWriting && list && (
-        <div className="bg-purple-50 rounded-lg p-3 mb-3 space-y-2">
+        <div className="bg-purple-50 rounded-lg p-2 space-y-2">
+          <div className="flex items-center justify-between">
           <div className="flex gap-1" role="radiogroup" aria-label="Your rating">
             {[1, 2, 3, 4, 5].map((star) => (
               <button
@@ -83,6 +84,10 @@ export function ProductReviews({ productId, onLoaded }: ProductReviewsProps) {
               </button>
             ))}
           </div>
+          <Button size="sm" onClick={handleSend} disabled={isSending} className="bg-purple-600 hover:bg-purple-700">
+            {list.reviews.some((r) => r.mine) ? 'Update Review' : 'Post Review'}
+          </Button>
+          </div>
           <Textarea
             aria-label="Your review"
             placeholder="How is the quality and fit?"
@@ -92,9 +97,6 @@ export function ProductReviews({ productId, onLoaded }: ProductReviewsProps) {
             rows={2}
             className="bg-white min-h-0 max-h-16"
           />
-          <Button size="sm" onClick={handleSend} disabled={isSending} className="bg-purple-600 hover:bg-purple-700">
-            {list.reviews.some((r) => r.mine) ? 'Update Review' : 'Post Review'}
-          </Button>
         </div>
       )}
       {list && !list.canReview && (
