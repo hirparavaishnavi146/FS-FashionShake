@@ -183,6 +183,12 @@ export function LoginPage({ features, onLogin }: LoginPageProps) {
               </Button>
             </div>
           </div>
+
+          <p className="mt-6 text-center text-xs text-gray-600">
+            <a href="/privacy.html" className="hover:underline">
+              Privacy Policy
+            </a>
+          </p>
         </div>
       </div>
     </div>
