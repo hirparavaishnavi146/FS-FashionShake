@@ -5,6 +5,8 @@
 
   ## Running the code
 
+  On Windows, double-click `START.bat`. Or do it by hand:
+
   Run `npm i` to install the dependencies.
 
   Run `npm run dev` to start the development server. Python 3 must be installed; it starts by itself.
