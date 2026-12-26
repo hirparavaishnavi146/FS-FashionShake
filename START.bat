@@ -8,7 +8,7 @@ if errorlevel 1 goto no_node
 python -c "import sys; sys.exit(sys.version_info[0] != 3)" >nul 2>nul
 if errorlevel 1 goto no_python
 
-if exist node_modules\vite goto start
+if exist node_modules\.bin\vite.cmd goto start
 echo Getting things ready. The first time takes a few minutes. Please wait...
 call npm install
 if errorlevel 1 goto failed
