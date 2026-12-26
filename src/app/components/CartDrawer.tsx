@@ -1,33 +1,53 @@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from './ui/dialog';
 import { Button } from './ui/button';
 import { ImageWithFallback } from './figma/ImageWithFallback';
-import { ShoppingCart, Trash2, Plus, Minus, Tag, Recycle } from 'lucide-react';
+import { CheckCircle, ShoppingCart, Trash2, Plus, Minus, Tag, Recycle } from 'lucide-react';
 import { Input } from './ui/input';
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { checkDiscount, checkout } from '../../lib/api';
+import { checkDiscount, errorText, placeOrder } from '../../lib/api';
+import type { Address, CartItem, Order } from '../../lib/types';
 import { Switch } from './ui/switch';
 import { Label } from './ui/label';
-
-interface CartItem {
-  id: number;
-  name: string;
-  price: number;
-  image: string;
-  quantity: number;
-  size?: string;
-}
 
 interface CartDrawerProps {
   isOpen: boolean;
   onClose: () => void;
   items: CartItem[];
-  onUpdateQuantity: (id: number, quantity: number) => void;
-  onRemoveItem: (id: number) => void;
-  onCheckout: () => void;
+  onUpdateQuantity: (id: number, size: string, quantity: number) => void;
+  onRemoveItem: (id: number, size: string) => void;
+  onOrderPlaced: (order: Order, credits: number) => void;
   buybackCredits?: number;
-  onBuybackCreditsUsed?: (creditsUsed: number) => void;
 }
+
+const addressFields: {
+  key: keyof Address;
+  label: string;
+  pattern?: string;
+  title?: string;
+  inputMode?: 'numeric';
+  autoComplete: string;
+}[] = [
+  { key: 'name', label: 'Full Name', autoComplete: 'name' },
+  {
+    key: 'phone',
+    label: 'Mobile Number',
+    pattern: '[6-9][0-9]{9}',
+    title: '10-digit mobile number',
+    inputMode: 'numeric',
+    autoComplete: 'tel-national',
+  },
+  { key: 'line', label: 'Address', autoComplete: 'street-address' },
+  { key: 'city', label: 'City', autoComplete: 'address-level2' },
+  {
+    key: 'pincode',
+    label: 'PIN Code',
+    pattern: '[1-9][0-9]{5}',
+    title: '6-digit PIN code',
+    inputMode: 'numeric',
+    autoComplete: 'postal-code',
+  },
+];
 
 export function CartDrawer({
   isOpen,
@@ -35,9 +55,8 @@ export function CartDrawer({
   items,
   onUpdateQuantity,
   onRemoveItem,
-  onCheckout,
+  onOrderPlaced,
   buybackCredits = 0,
-  onBuybackCreditsUsed,
 }: CartDrawerProps) {
   const [discountCode, setDiscountCode] = useState('');
   const [appliedDiscount, setAppliedDiscount] = useState<{
@@ -46,6 +65,16 @@ export function CartDrawer({
   } | null>(null);
   const [useBuybackCredits, setUseBuybackCredits] = useState(false);
   const [isCheckingOut, setIsCheckingOut] = useState(false);
+  const [step, setStep] = useState<'cart' | 'address' | 'done'>('cart');
+  const [order, setOrder] = useState<Order | null>(null);
+  const [orderKey, setOrderKey] = useState('');
+  const [address, setAddress] = useState<Address>({
+    name: '',
+    phone: '',
+    line: '',
+    city: '',
+    pincode: '',
+  });
 
   // Discount codes are checked in Python (api/discount.py)
   const handleApplyDiscount = async () => {
@@ -53,9 +82,11 @@ export function CartDrawer({
       const result = await checkDiscount(discountCode);
       if (result.valid) {
         setAppliedDiscount({ code: result.code, percentage: result.percentage });
+      } else {
+        toast.error('This discount code is not valid');
       }
-    } catch {
-      toast.error('Could not check the code. Please try again.');
+    } catch (e) {
+      toast.error(errorText(e));
     }
   };
 
@@ -68,30 +99,45 @@ export function CartDrawer({
   const buybackDiscount = useBuybackCredits ? Math.min(buybackCredits, subtotal - discount) : 0;
   const total = subtotal - discount - buybackDiscount;
 
-  // Python (api/checkout.py) recalculates the bill from the real product prices
-  const handleCheckout = async () => {
+  const handleClose = () => {
+    setStep('cart');
+    onClose();
+  };
+
+  const handleStartCheckout = () => {
+    // One key per checkout, so a repeated click can never place two orders
+    setOrderKey(crypto.randomUUID());
+    setStep('address');
+  };
+
+  // Python (api/orders.py) works out the bill from the real prices and saves the order
+  const handlePlaceOrder = async (e: React.FormEvent) => {
+    e.preventDefault();
     if (isCheckingOut) return;
     setIsCheckingOut(true);
     try {
-      const bill = await checkout({
-        items: items.map(({ id, quantity }) => ({ id, quantity })),
+      const { order, credits } = await placeOrder({
+        key: orderKey,
+        items: items.map(({ id, size, quantity }) => ({ id, size, quantity })),
         code: appliedDiscount?.code ?? '',
-        credits: useBuybackCredits ? buybackCredits : 0,
+        useCredits: useBuybackCredits,
+        address,
       });
-      // If buyback credits were used, update the remaining credits
-      if (bill.creditsUsed > 0 && onBuybackCreditsUsed) {
-        onBuybackCreditsUsed(bill.creditsUsed);
-      }
-      onCheckout();
-    } catch {
-      toast.error('Checkout failed. Please try again.');
+      setOrder(order);
+      setStep('done');
+      setAppliedDiscount(null);
+      setDiscountCode('');
+      setUseBuybackCredits(false);
+      onOrderPlaced(order, credits);
+    } catch (e) {
+      toast.error(errorText(e));
     } finally {
       setIsCheckingOut(false);
     }
   };
 
   return (
-    <Dialog open={isOpen} onOpenChange={onClose}>
+    <Dialog open={isOpen} onOpenChange={handleClose}>
       <DialogContent className="max-w-2xl max-h-[90vh] overflow-hidden flex flex-col" aria-describedby="cart-description">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
@@ -104,7 +150,40 @@ export function CartDrawer({
         </DialogHeader>
 
         <div className="flex-1 overflow-y-auto">
-          {items.length === 0 ? (
+          {step === 'done' && order ? (
+            <div className="text-center py-8">
+              <div className="w-20 h-20 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                <CheckCircle className="w-12 h-12 text-green-600" />
+              </div>
+              <h3 className="text-2xl mb-2">Order Placed!</h3>
+              <p className="text-xl tracking-wider text-purple-600 mb-2">{order.id}</p>
+              <p className="text-gray-600 mb-6">
+                Pay ₹{order.total.toFixed(2)} in cash when it arrives. You can see it in My Orders.
+              </p>
+              <Button onClick={handleClose}>Continue Shopping</Button>
+            </div>
+          ) : step === 'address' && items.length > 0 ? (
+            <form id="address-form" onSubmit={handlePlaceOrder} className="space-y-4 p-1">
+              <h3>Delivery Address</h3>
+              {addressFields.map(({ key, label, ...field }) => (
+                <div key={key} className="space-y-2">
+                  <Label htmlFor={`address-${key}`}>{label}</Label>
+                  <Input
+                    id={`address-${key}`}
+                    value={address[key]}
+                    onChange={(e) => setAddress((prev) => ({ ...prev, [key]: e.target.value }))}
+                    required
+                    maxLength={200}
+                    {...field}
+                  />
+                </div>
+              ))}
+              <div className="bg-gradient-to-br from-purple-50 to-pink-50 rounded-lg p-4 flex justify-between">
+                <span>Cash on Delivery</span>
+                <span className="text-purple-600">₹{total.toFixed(2)}</span>
+              </div>
+            </form>
+          ) : items.length === 0 ? (
             <div className="text-center py-12">
               <ShoppingCart className="w-16 h-16 mx-auto mb-4 text-gray-300" />
               <p className="text-gray-500 mb-4">Your cart is empty</p>
@@ -114,7 +193,7 @@ export function CartDrawer({
             <div className="space-y-4">
               {items.map((item) => (
                 <div
-                  key={item.id}
+                  key={`${item.id}-${item.size}`}
                   className="flex gap-4 bg-gray-50 rounded-lg p-4"
                 >
                   <div className="w-24 h-24 bg-gray-200 rounded-lg overflow-hidden shrink-0">
@@ -136,7 +215,7 @@ export function CartDrawer({
                         variant="outline"
                         className="h-8 w-8"
                         onClick={() =>
-                          onUpdateQuantity(item.id, Math.max(1, item.quantity - 1))
+                          onUpdateQuantity(item.id, item.size, Math.max(1, item.quantity - 1))
                         }
                       >
                         <Minus className="w-4 h-4" />
@@ -146,7 +225,7 @@ export function CartDrawer({
                         size="icon"
                         variant="outline"
                         className="h-8 w-8"
-                        onClick={() => onUpdateQuantity(item.id, item.quantity + 1)}
+                        onClick={() => onUpdateQuantity(item.id, item.size, Math.min(99, item.quantity + 1))}
                       >
                         <Plus className="w-4 h-4" />
                       </Button>
@@ -156,7 +235,7 @@ export function CartDrawer({
                     <Button
                       size="icon"
                       variant="ghost"
-                      onClick={() => onRemoveItem(item.id)}
+                      onClick={() => onRemoveItem(item.id, item.size)}
                     >
                       <Trash2 className="w-4 h-4 text-red-500" />
                     </Button>
@@ -266,16 +345,31 @@ export function CartDrawer({
           )}
         </div>
 
-        {items.length > 0 && (
+        {items.length > 0 && step === 'cart' && (
           <div className="border-t pt-4 flex gap-3">
-            <Button onClick={onClose} variant="outline" className="flex-1">
+            <Button onClick={handleClose} variant="outline" className="flex-1">
               Continue Shopping
             </Button>
             <Button
-              onClick={handleCheckout}
+              onClick={handleStartCheckout}
               className="flex-1 bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700"
             >
               Proceed to Checkout
+            </Button>
+          </div>
+        )}
+        {items.length > 0 && step === 'address' && (
+          <div className="border-t pt-4 flex gap-3">
+            <Button onClick={() => setStep('cart')} variant="outline" className="flex-1">
+              Back to Cart
+            </Button>
+            <Button
+              type="submit"
+              form="address-form"
+              disabled={isCheckingOut}
+              className="flex-1 bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700"
+            >
+              Place Order
             </Button>
           </div>
         )}

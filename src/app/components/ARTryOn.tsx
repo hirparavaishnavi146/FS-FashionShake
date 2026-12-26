@@ -10,6 +10,7 @@ interface ARTryOnProps {
   onClose: () => void;
   productImage: string;
   productName: string;
+  onAddToCart: () => void;
 }
 
 export function ARTryOn({
@@ -17,6 +18,7 @@ export function ARTryOn({
   onClose,
   productImage,
   productName,
+  onAddToCart,
 }: ARTryOnProps) {
   const [step, setStep] = useState<'permission' | 'camera' | 'preview'>('permission');
   const [cameraGranted, setCameraGranted] = useState(false);
@@ -144,8 +146,16 @@ export function ARTryOn({
     }
   };
 
-  const handleShare = () => {
-    toast.success('Sharing options opened!');
+  const handleShare = async () => {
+    if (!capturedImage) return;
+    const blob = await (await fetch(capturedImage)).blob();
+    const file = new File([blob], 'fashion-shake-tryon.png', { type: 'image/png' });
+    if (!navigator.canShare?.({ files: [file] })) {
+      toast.info('Sharing is not supported here. Use Download instead.');
+      return;
+    }
+    // Rejects when the person closes the share menu, which is fine
+    await navigator.share({ files: [file], title: productName }).catch(() => undefined);
   };
 
   return (
@@ -311,7 +321,7 @@ export function ARTryOn({
                   Share
                 </Button>
                 <Button
-                  onClick={onClose}
+                  onClick={onAddToCart}
                   className="bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700"
                 >
                   Add to Cart

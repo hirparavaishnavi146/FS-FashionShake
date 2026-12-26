@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { ImageWithFallback } from './figma/ImageWithFallback';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
@@ -31,43 +31,25 @@ import { BuyBackProgram } from './BuyBackProgram';
 import { ProductDetail } from './ProductDetail';
 import { FashionShakeLogo } from './FashionShakeLogo';
 import { toast } from 'sonner';
-import productsData from '../../../data/products.json';
+import { AccountPanel } from './AccountPanel';
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from './ui/sheet';
+import { ApiError, errorText, saveAccount, signOut } from '../../lib/api';
+import { fillCart, products } from '../../lib/products';
+import type { Account, CartItem, Order, Product } from '../../lib/types';
 import { useProductSearch } from '../../lib/useProductSearch';
 
-interface Product {
-  id: number;
-  name: string;
-  price: number;
-  originalPrice?: number;
-  image: string;
-  category: string;
-  rating: number;
-  isNew?: boolean;
-  discount?: string;
-  isEco?: boolean;
-  isTreasure?: boolean;
-  treasureCode?: string;
-  treasureDiscount?: string;
+interface ShoppingPageProps {
+  account: Account;
+  onSignedOut: () => void;
 }
-
-interface CartItem {
-  id: number;
-  name: string;
-  price: number;
-  image: string;
-  quantity: number;
-  size?: string;
-}
-
-const products: Product[] = productsData;
 
 const categories = ['All', 'Men', 'Women', 'Shoes', 'Formal', 'Casual'];
 
-export function ShoppingPage() {
+export function ShoppingPage({ account, onSignedOut }: ShoppingPageProps) {
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
-  const [favorites, setFavorites] = useState<number[]>([]);
-  const [cart, setCart] = useState<CartItem[]>([]);
+  const [favorites, setFavorites] = useState<number[]>(account.favorites);
+  const [cart, setCart] = useState<CartItem[]>(() => fillCart(account.cart));
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [showARTryOn, setShowARTryOn] = useState(false);
   const [showTreasureHunt, setShowTreasureHunt] = useState(false);
@@ -81,38 +63,58 @@ export function ShoppingPage() {
     discount: string;
   } | null>(null);
   const [currentTab, setCurrentTab] = useState('shop');
-  const [buybackCredits, setBuybackCredits] = useState(0);
+  const [buybackCredits, setBuybackCredits] = useState(account.credits);
+  const [showAccount, setShowAccount] = useState(false);
+  const [showMenu, setShowMenu] = useState(false);
+  const [showFilters, setShowFilters] = useState(false);
+  const [showOnly, setShowOnly] = useState('all');
+  const [maxPrice, setMaxPrice] = useState('');
+  const [sortBy, setSortBy] = useState('');
 
-  // Load buyback credits from localStorage on mount
+  // Save the cart and favorites to the account, one save at a time
+  const saving = useRef<Promise<unknown>>(Promise.resolve());
+  const isFirstRender = useRef(true);
   useEffect(() => {
-    const savedCredits = parseFloat(localStorage.getItem('buybackCredits') || '0');
-    setBuybackCredits(savedCredits);
-  }, []);
+    if (isFirstRender.current) {
+      isFirstRender.current = false;
+      return;
+    }
+    const lines = cart.map(({ id, size, quantity }) => ({ id, size, quantity }));
+    saving.current = saving.current
+      .then(() => saveAccount(lines, favorites))
+      .catch((e) => {
+        if (e instanceof ApiError && e.status === 401) onSignedOut();
+        toast.error(errorText(e));
+      });
+  }, [cart, favorites, onSignedOut]);
 
-  const handleCreditsAdded = (credits: number) => {
-    setBuybackCredits((prev) => prev + credits);
-    toast.success(`₹${credits} buyback credits added to your account!`, {
+  const handleLogout = async () => {
+    await saving.current;
+    try {
+      await signOut();
+      onSignedOut();
+    } catch (e) {
+      toast.error(errorText(e));
+    }
+  };
+
+  const handleCreditsAdded = (added: number, credits: number) => {
+    setBuybackCredits(credits);
+    toast.success(`₹${added} buyback credits added to your account!`, {
       description: 'Use them on your next purchase',
     });
   };
 
-  const handleBuybackCreditsUsed = (creditsUsed: number) => {
-    const newCredits = Math.max(0, buybackCredits - creditsUsed);
-    setBuybackCredits(newCredits);
-    localStorage.setItem('buybackCredits', newCredits.toString());
+  const handleOrderPlaced = (order: Order, credits: number) => {
+    setCart([]);
+    setBuybackCredits(credits);
+    toast.success(`Order ${order.id} placed!`);
   };
 
   const toggleFavorite = (id: number) => {
-    setFavorites((prev) => {
-      const newFavorites = prev.includes(id)
-        ? prev.filter((fav) => fav !== id)
-        : [...prev, id];
-      
-      toast.success(
-        prev.includes(id) ? 'Removed from favorites' : 'Added to favorites!'
-      );
-      return newFavorites;
-    });
+    const isFavorite = favorites.includes(id);
+    setFavorites(isFavorite ? favorites.filter((fav) => fav !== id) : [...favorites, id]);
+    toast.success(isFavorite ? 'Removed from favorites' : 'Added to favorites!');
   };
 
   const addToCart = (product: Product, size: string = 'M') => {
@@ -122,7 +124,7 @@ export function ShoppingPage() {
       setCart((prev) =>
         prev.map((item) =>
           item.id === product.id && item.size === size
-            ? { ...item, quantity: item.quantity + 1 }
+            ? { ...item, quantity: Math.min(99, item.quantity + 1) }
             : item
         )
       );
@@ -143,20 +145,15 @@ export function ShoppingPage() {
     toast.success(`${product.name} (Size ${size}) added to cart!`);
   };
 
-  const updateCartQuantity = (id: number, quantity: number) => {
+  const updateCartQuantity = (id: number, size: string, quantity: number) => {
     setCart((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, quantity } : item))
+      prev.map((item) => (item.id === id && item.size === size ? { ...item, quantity } : item))
     );
   };
 
-  const removeFromCart = (id: number) => {
-    setCart((prev) => prev.filter((item) => item.id !== id));
+  const removeFromCart = (id: number, size: string) => {
+    setCart((prev) => prev.filter((item) => item.id !== id || item.size !== size));
     toast.success('Item removed from cart');
-  };
-
-  const handleCheckout = () => {
-    toast.success('Proceeding to checkout...');
-    setShowCart(false);
   };
 
   const handleProductClick = (product: Product) => {
@@ -192,10 +189,30 @@ export function ShoppingPage() {
       matchesTab = product.isNew === true || product.rating >= 4.7;
     }
     
-    return matchesCategory && matchesSearch && matchesTab;
-  });
+    const matchesFilters =
+      (!maxPrice || product.price <= Number(maxPrice)) &&
+      (showOnly !== 'favorites' || favorites.includes(product.id)) &&
+      (showOnly !== 'treasure' || product.isTreasure === true);
 
-  const ecoProducts = products.filter((p) => p.isEco);
+    return matchesCategory && matchesSearch && matchesTab && matchesFilters;
+  });
+  if (sortBy === 'low') filteredProducts.sort((a, b) => a.price - b.price);
+  if (sortBy === 'high') filteredProducts.sort((a, b) => b.price - a.price);
+  if (sortBy === 'rating') filteredProducts.sort((a, b) => b.rating - a.rating);
+
+  // The banner buttons need a product to work with
+  const withProduct = (open: () => void) =>
+    selectedProduct ? open() : toast.info('Choose a product first, then try again');
+
+  const menuItems = [
+    { label: 'My Account & Orders', open: () => setShowAccount(true) },
+    { label: 'Shopping Cart', open: () => setShowCart(true) },
+    { label: 'Buy-Back Program', open: () => setShowBuyBack(true) },
+    ...categories.map((category) => ({
+      label: category === 'All' ? 'All Products' : category,
+      open: () => setSelectedCategory(category),
+    })),
+  ];
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -204,7 +221,7 @@ export function ShoppingPage() {
         <div className="max-w-7xl mx-auto px-4 py-4">
           <div className="flex items-center justify-between mb-4">
             <div className="flex items-center gap-3">
-              <Button variant="ghost" size="icon">
+              <Button variant="ghost" size="icon" aria-label="Menu" onClick={() => setShowMenu(true)}>
                 <Menu className="w-6 h-6" />
               </Button>
               <div className="flex items-center gap-2">
@@ -216,7 +233,7 @@ export function ShoppingPage() {
             </div>
             <div className="flex items-center gap-2">
               <VoiceShopping onSearch={handleVoiceSearch} />
-              <Button variant="ghost" size="icon">
+              <Button variant="ghost" size="icon" aria-label="My account" onClick={() => setShowAccount(true)}>
                 <User className="w-5 h-5" />
               </Button>
               <Button
@@ -254,18 +271,21 @@ export function ShoppingPage() {
         <div className="max-w-7xl mx-auto px-4">
           <div className="flex items-center justify-center gap-6 text-sm overflow-x-auto">
             <button
-              onClick={() => selectedProduct && setShowARTryOn(true)}
+              onClick={() => withProduct(() => setShowARTryOn(true))}
               className="flex items-center gap-2 shrink-0 hover:opacity-80 transition-opacity"
             >
               <Camera className="w-4 h-4" />
               <span>AR Try-On</span>
             </button>
-            <button className="flex items-center gap-2 shrink-0 hover:opacity-80 transition-opacity">
+            <button
+              onClick={() => setShowOnly(showOnly === 'treasure' ? 'all' : 'treasure')}
+              className="flex items-center gap-2 shrink-0 hover:opacity-80 transition-opacity"
+            >
               <Gift className="w-4 h-4" />
               <span>Treasure Hunt</span>
             </button>
             <button
-              onClick={() => selectedProduct && setShowFriendReview(true)}
+              onClick={() => withProduct(() => setShowFriendReview(true))}
               className="flex items-center gap-2 shrink-0 hover:opacity-80 transition-opacity"
             >
               <Users className="w-4 h-4" />
@@ -316,7 +336,14 @@ export function ShoppingPage() {
       <div className="bg-white border-b sticky top-[168px] z-20">
         <div className="max-w-7xl mx-auto px-4">
           <div className="flex items-center gap-2 py-3 overflow-x-auto">
-            <Button variant="ghost" size="icon" className="shrink-0">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="shrink-0"
+              aria-label="Filters"
+              aria-expanded={showFilters}
+              onClick={() => setShowFilters(!showFilters)}
+            >
               <Filter className="w-5 h-5" />
             </Button>
             {categories.map((category) => (
@@ -334,6 +361,42 @@ export function ShoppingPage() {
               </Button>
             ))}
           </div>
+          {showFilters && (
+            <div className="flex flex-wrap items-center gap-3 pb-3 text-sm">
+              <select
+                aria-label="Sort by"
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value)}
+                className="border rounded-md px-3 py-2 bg-white"
+              >
+                <option value="">Sort: Featured</option>
+                <option value="low">Price: Low to High</option>
+                <option value="high">Price: High to Low</option>
+                <option value="rating">Highest Rated</option>
+              </select>
+              <select
+                aria-label="Maximum price"
+                value={maxPrice}
+                onChange={(e) => setMaxPrice(e.target.value)}
+                className="border rounded-md px-3 py-2 bg-white"
+              >
+                <option value="">Any Price</option>
+                <option value="1000">Under ₹1000</option>
+                <option value="2000">Under ₹2000</option>
+                <option value="4000">Under ₹4000</option>
+              </select>
+              <select
+                aria-label="Show"
+                value={showOnly}
+                onChange={(e) => setShowOnly(e.target.value)}
+                className="border rounded-md px-3 py-2 bg-white"
+              >
+                <option value="all">Show Everything</option>
+                <option value="favorites">My Favorites</option>
+                <option value="treasure">Treasure Hunt</option>
+              </select>
+            </div>
+          )}
         </div>
       </div>
 
@@ -522,10 +585,47 @@ export function ShoppingPage() {
         items={cart}
         onUpdateQuantity={updateCartQuantity}
         onRemoveItem={removeFromCart}
-        onCheckout={handleCheckout}
+        onOrderPlaced={handleOrderPlaced}
         buybackCredits={buybackCredits}
-        onBuybackCreditsUsed={handleBuybackCreditsUsed}
       />
+
+      {/* Account and orders */}
+      <AccountPanel
+        isOpen={showAccount}
+        onClose={() => setShowAccount(false)}
+        user={account.user}
+        credits={buybackCredits}
+        onCreditsChanged={setBuybackCredits}
+        onLogout={handleLogout}
+      />
+
+      {/* Menu */}
+      <Sheet open={showMenu} onOpenChange={setShowMenu}>
+        <SheetContent side="left">
+          <SheetHeader>
+            <SheetTitle className="flex items-center gap-2">
+              <FashionShakeLogo className="w-8 h-8" />
+              FASHION SHAKE
+            </SheetTitle>
+            <SheetDescription>Hi, {account.user.name}!</SheetDescription>
+          </SheetHeader>
+          <nav className="flex flex-col px-2 overflow-y-auto">
+            {menuItems.map(({ label, open }) => (
+              <Button
+                key={label}
+                variant="ghost"
+                className="justify-start"
+                onClick={() => {
+                  setShowMenu(false);
+                  open();
+                }}
+              >
+                {label}
+              </Button>
+            ))}
+          </nav>
+        </SheetContent>
+      </Sheet>
 
       {/* Product Detail */}
       {selectedProduct && (
@@ -561,6 +661,10 @@ export function ShoppingPage() {
           onClose={() => setShowARTryOn(false)}
           productImage={selectedProduct.image}
           productName={selectedProduct.name}
+          onAddToCart={() => {
+            addToCart(selectedProduct);
+            setShowARTryOn(false);
+          }}
         />
       )}
 
@@ -584,6 +688,8 @@ export function ShoppingPage() {
           onClose={() => {
             setShowTreasureHunt(false);
             setTreasureFound(null);
+            // Then show the product itself
+            setShowProductDetail(true);
           }}
           discountCode={treasureFound.code}
           discountAmount={treasureFound.discount}
@@ -595,9 +701,14 @@ export function ShoppingPage() {
         <FriendReview
           isOpen={showFriendReview}
           onClose={() => setShowFriendReview(false)}
+          productId={selectedProduct.id}
           productImage={selectedProduct.image}
           productName={selectedProduct.name}
           productPrice={selectedProduct.price}
+          onAddToCart={() => {
+            addToCart(selectedProduct);
+            setShowFriendReview(false);
+          }}
         />
       )}
 

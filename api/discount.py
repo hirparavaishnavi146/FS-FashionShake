@@ -9,5 +9,5 @@ from _lib.web import JsonHandler
 
 
 class handler(JsonHandler):
-    def run(self, data):
+    def post(self, data):
         return check_discount(text_field(data, "code"))

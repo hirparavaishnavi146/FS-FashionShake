@@ -3,48 +3,83 @@ import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { ImageWithFallback } from './figma/ImageWithFallback';
 import { Users, Send, ThumbsUp, ThumbsDown, Share2 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { toast } from 'sonner';
+import { createFriendReview, errorText, loadFriendReview } from '../../lib/api';
+import type { FriendReviewData } from '../../lib/types';
 
 interface FriendReviewProps {
   isOpen: boolean;
   onClose: () => void;
+  productId: number;
   productImage: string;
   productName: string;
   productPrice: number;
-}
-
-interface FriendVote {
-  name: string;
-  vote: 'yes' | 'no';
-  comment?: string;
+  onAddToCart: () => void;
 }
 
 export function FriendReview({
   isOpen,
   onClose,
+  productId,
   productImage,
   productName,
   productPrice,
+  onAddToCart,
 }: FriendReviewProps) {
   const [friendEmail, setFriendEmail] = useState('');
   const [sent, setSent] = useState(false);
-  const [votes, setVotes] = useState<FriendVote[]>([
-    { name: 'Sarah M.', vote: 'yes', comment: 'Love it! The color is perfect for you! 💕' },
-    { name: 'Mike R.', vote: 'yes', comment: 'Looks great! Go for it!' },
-    { name: 'Emma L.', vote: 'no', comment: 'Maybe try the blue one instead?' },
-  ]);
+  const [review, setReview] = useState<FriendReviewData | null>(null);
+
+  // Get this product's voting link, then keep checking for new votes
+  useEffect(() => {
+    if (!isOpen) return;
+    let active = true;
+    let timer: ReturnType<typeof setInterval> | undefined;
+    setReview(null);
+    createFriendReview(productId)
+      .then((created) => {
+        if (!active) return;
+        setReview(created);
+        timer = setInterval(() => {
+          loadFriendReview(created.token)
+            .then((latest) => active && setReview(latest))
+            .catch(() => undefined);
+        }, 10000);
+      })
+      .catch((e) => active && toast.error(errorText(e)));
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [isOpen, productId]);
+
+  const link = review ? `${window.location.origin}/?vote=${review.token}` : '';
 
   const handleSend = () => {
-    if (friendEmail.trim()) {
+    if (friendEmail.trim() && link) {
+      const subject = encodeURIComponent(`Should I buy this? ${productName}`);
+      const body = encodeURIComponent(`Please vote Yes or No on this outfit: ${link}`);
+      window.location.href = `mailto:${encodeURIComponent(friendEmail.trim())}?subject=${subject}&body=${body}`;
       setSent(true);
       setFriendEmail('');
-      setTimeout(() => setSent(false), 3000);
+      setTimeout(() => setSent(false), 6000);
     }
   };
 
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(link);
+      toast.success('Link copied! Send it to your friends.');
+    } catch {
+      window.prompt('Copy this link:', link);
+    }
+  };
+
+  const votes = review?.votes ?? [];
   const yesVotes = votes.filter((v) => v.vote === 'yes').length;
-  const noVotes = votes.filter((v) => v.vote === 'no').length;
-  const totalVotes = votes.length;
+  const noVotes = votes.length - yesVotes;
+  const approval = votes.length ? (yesVotes / votes.length) * 100 : 0;
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
@@ -72,7 +107,7 @@ export function FriendReview({
               </div>
               <div>
                 <h3 className="text-lg">{productName}</h3>
-                <p className="text-2xl text-purple-600">${productPrice}</p>
+                <p className="text-2xl text-purple-600">₹{productPrice}</p>
               </div>
             </div>
 
@@ -100,8 +135,11 @@ export function FriendReview({
                   </Button>
                 </div>
                 {sent && (
-                  <p className="text-xs text-green-600 mt-2">✓ Sent! Waiting for response...</p>
+                  <p className="text-xs text-green-600 mt-2">✓ Email ready! Press send in your mail app.</p>
                 )}
+                <Button onClick={handleCopy} disabled={!review} variant="outline" size="sm" className="w-full mt-2">
+                  Copy Link
+                </Button>
                 <p className="text-xs text-gray-500 mt-2">
                   Friends can vote Yes/No and leave comments
                 </p>
@@ -125,11 +163,11 @@ export function FriendReview({
                 <div className="bg-gray-200 rounded-full h-2 overflow-hidden">
                   <div
                     className="bg-gradient-to-r from-green-500 to-green-600 h-full transition-all duration-500"
-                    style={{ width: `${(yesVotes / totalVotes) * 100}%` }}
+                    style={{ width: `${approval}%` }}
                   />
                 </div>
                 <p className="text-xs text-center text-gray-600 mt-2">
-                  {Math.round((yesVotes / totalVotes) * 100)}% approval rate
+                  {Math.round(approval)}% approval rate
                 </p>
               </div>
             </div>
@@ -139,6 +177,9 @@ export function FriendReview({
           <div className="border-t pt-4">
             <h3 className="text-sm mb-3">Friend Comments</h3>
             <div className="space-y-3 max-h-48 overflow-y-auto">
+              {votes.length === 0 && (
+                <p className="text-sm text-gray-500">No votes yet. Share the link with your friends!</p>
+              )}
               {votes.map((vote, index) => (
                 <div key={index} className="flex items-start gap-3 bg-gray-50 rounded-lg p-3">
                   <div
@@ -177,9 +218,10 @@ export function FriendReview({
               Maybe Later
             </Button>
             <Button
+              onClick={onAddToCart}
               className="flex-1 bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700"
             >
-              Friends Love It! Add to Cart
+              {yesVotes > noVotes ? 'Friends Love It! Add to Cart' : 'Add to Cart'}
             </Button>
           </div>
         </div>

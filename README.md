@@ -8,6 +8,7 @@
   Run `npm i` to install the dependencies.
 
   Run `npm run dev` to start the development server. Python 3 must be installed; it starts by itself.
+  On your computer, data is saved in `.data/shop.db` (SQLite), so no database setup is needed.
 
   ## Technologies
 
@@ -17,10 +18,29 @@
   | CSS | Splash animation (`src/styles/splash.css`), Tailwind theme (`src/styles/`) |
   | TypeScript + React | All shop screens (`src/app/`) and the API client (`src/lib/`) |
   | JavaScript (Node) | Chatbot replies (`api/chat.js`) |
-  | Python | Search, size finder, discount codes and checkout bill (`api/*.py`) |
+  | Python | Accounts, search, sizes, discounts, orders, buy-back, friend votes (`api/*.py`) |
+  | SQL | Database tables and queries (`api/_lib/db.py`): Postgres online, SQLite locally |
   | Vercel | Hosts the site and runs `api/` as functions (`vercel.json`) |
 
   Products are in `data/products.json`, used by both React and Python.
+
+  ## API
+
+  | Address | Method | What it does |
+  | --- | --- | --- |
+  | `/api/auth` | POST | `signup`, `login`, `logout` |
+  | `/api/account` | GET, POST | Read the account; save cart and favorites |
+  | `/api/orders` | GET, POST | List orders; `place`, `cancel` |
+  | `/api/buyback` | POST | Sell old clothes for credits |
+  | `/api/friends` | GET, POST | Friend voting links; `create`, `vote` |
+  | `/api/search`, `/api/size`, `/api/discount` | POST | Search, size finder, discount codes |
+  | `/api/chat` | POST | Chatbot (JavaScript) |
+
+  ## Put it online with Vercel
+
+  1. In your Vercel project, open **Storage** and add a Postgres database such as Neon.
+  2. Connect it to this project. This sets `DATABASE_URL`.
+  3. Deploy again. The tables are created automatically.
 
   ## Tests
 

@@ -3,9 +3,12 @@ import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { Label } from './ui/label';
 import { FashionShakeLogo } from './FashionShakeLogo';
+import { toast } from 'sonner';
+import { errorText, loadAccount, signIn, signUp } from '../../lib/api';
+import type { Account } from '../../lib/types';
 
 interface LoginPageProps {
-  onLogin: () => void;
+  onLogin: (account: Account) => void;
 }
 
 export function LoginPage({ onLogin }: LoginPageProps) {
@@ -13,12 +16,27 @@ export function LoginPage({ onLogin }: LoginPageProps) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
+  const [error, setError] = useState('');
+  const [isSending, setIsSending] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    // Simulate login/signup
-    onLogin();
+    if (isSending) return;
+    setError('');
+    setIsSending(true);
+    try {
+      await (isSignUp ? signUp(name, email, password) : signIn(email, password));
+      const account = await loadAccount();
+      if (!account) throw new Error('Please allow cookies to sign in.');
+      onLogin(account);
+    } catch (e) {
+      setError(errorText(e));
+      setIsSending(false);
+    }
   };
+
+  const handleNotSetUp = (feature: string) =>
+    toast.info(`${feature} is not set up yet. Please use your email and password.`);
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-purple-900 via-pink-800 to-orange-600 flex items-center justify-center p-4">
@@ -84,6 +102,7 @@ export function LoginPage({ onLogin }: LoginPageProps) {
               <div className="flex items-center justify-end">
                 <button
                   type="button"
+                  onClick={() => handleNotSetUp('Password reset')}
                   className="text-sm text-gray-600 hover:text-black transition-colors"
                 >
                   Forgot password?
@@ -91,7 +110,9 @@ export function LoginPage({ onLogin }: LoginPageProps) {
               </div>
             )}
 
-            <Button type="submit" className="w-full bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700">
+            {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+
+            <Button type="submit" disabled={isSending} className="w-full bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700">
               {isSignUp ? 'Sign Up' : 'Sign In'}
             </Button>
           </form>
@@ -102,7 +123,10 @@ export function LoginPage({ onLogin }: LoginPageProps) {
               {' '}
               <button
                 type="button"
-                onClick={() => setIsSignUp(!isSignUp)}
+                onClick={() => {
+                  setIsSignUp(!isSignUp);
+                  setError('');
+                }}
                 className="text-black hover:underline"
               >
                 {isSignUp ? 'Sign In' : 'Sign Up'}
@@ -125,7 +149,7 @@ export function LoginPage({ onLogin }: LoginPageProps) {
                 type="button"
                 variant="outline"
                 className="w-full"
-                onClick={onLogin}
+                onClick={() => handleNotSetUp('Google sign-in')}
               >
                 Google
               </Button>
@@ -133,7 +157,7 @@ export function LoginPage({ onLogin }: LoginPageProps) {
                 type="button"
                 variant="outline"
                 className="w-full"
-                onClick={onLogin}
+                onClick={() => handleNotSetUp('Facebook sign-in')}
               >
                 Facebook
               </Button>

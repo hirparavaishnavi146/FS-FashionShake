@@ -9,5 +9,5 @@ from _lib.web import PRODUCTS, JsonHandler
 
 
 class handler(JsonHandler):
-    def run(self, data):
+    def post(self, data):
         return {"ids": search_products(PRODUCTS, text_field(data, "query"))}

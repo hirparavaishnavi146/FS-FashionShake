@@ -4,12 +4,15 @@ import { Input } from './ui/input';
 import { Label } from './ui/label';
 import { Textarea } from './ui/textarea';
 import { Recycle, Upload, DollarSign, CheckCircle, Package } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { toast } from 'sonner';
+import { errorText, sellClothes } from '../../lib/api';
+import { shrinkPhoto } from '../../lib/photos.js';
 
 interface BuyBackProgramProps {
   isOpen: boolean;
   onClose: () => void;
-  onCreditsAdded?: (credits: number) => void;
+  onCreditsAdded?: (added: number, credits: number) => void;
 }
 
 export function BuyBackProgram({ isOpen, onClose, onCreditsAdded }: BuyBackProgramProps) {
@@ -18,42 +21,63 @@ export function BuyBackProgram({ isOpen, onClose, onCreditsAdded }: BuyBackProgr
   const [description, setDescription] = useState('');
   const [calculatedCredit, setCalculatedCredit] = useState(0);
 
+  const [photos, setPhotos] = useState<string[]>([]);
+  const [reference, setReference] = useState('');
+  const [isSending, setIsSending] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+
   const PRICE_PER_ITEM = 10; // ₹10 per old clothing item
 
   const handleCalculate = () => {
     const items = parseInt(numberOfItems);
-    if (items > 0) {
+    if (items > 50) {
+      toast.error('You can sell up to 50 items at a time');
+    } else if (items > 0) {
       const credit = items * PRICE_PER_ITEM;
       setCalculatedCredit(credit);
       setStep(2);
     }
   };
 
-  const handleSubmit = () => {
-    // Add credits to localStorage
-    const currentCredits = parseFloat(localStorage.getItem('buybackCredits') || '0');
-    const newCredits = currentCredits + calculatedCredit;
-    localStorage.setItem('buybackCredits', newCredits.toString());
-    
-    // Notify parent component
-    if (onCreditsAdded) {
-      onCreditsAdded(calculatedCredit);
+  const handlePhotos = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? []);
+    e.target.value = '';
+    if (files.length > 3) toast.info('Only the first 3 photos are used');
+    try {
+      setPhotos(await Promise.all(files.slice(0, 3).map(shrinkPhoto)));
+    } catch {
+      toast.error('A photo could not be opened. Please use JPG or PNG.');
     }
-    
-    setStep(3);
+  };
+
+  // Saved by Python (api/buyback.py)
+  const handleSubmit = async () => {
+    if (isSending) return;
+    setIsSending(true);
+    try {
+      const sale = await sellClothes(parseInt(numberOfItems), description, photos);
+      setReference(sale.reference);
+      onCreditsAdded?.(sale.added, sale.credits);
+      setStep(3);
+    } catch (e) {
+      toast.error(errorText(e));
+    } finally {
+      setIsSending(false);
+    }
   };
 
   const handleClose = () => {
     setStep(1);
     setNumberOfItems('');
     setDescription('');
+    setPhotos([]);
     setCalculatedCredit(0);
     onClose();
   };
 
   return (
     <Dialog open={isOpen} onOpenChange={handleClose}>
-      <DialogContent className="max-w-2xl" aria-describedby="buyback-description">
+      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto" aria-describedby="buyback-description">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Recycle className="w-5 h-5" />
@@ -114,9 +138,25 @@ export function BuyBackProgram({ isOpen, onClose, onCreditsAdded }: BuyBackProgr
                   <p className="text-xs text-gray-500 mb-3">
                     This helps us verify your items faster
                   </p>
-                  <Button variant="outline" size="sm">
+                  <input
+                    ref={fileInput}
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    className="hidden"
+                    aria-label="Photos of your items"
+                    onChange={handlePhotos}
+                  />
+                  <Button variant="outline" size="sm" onClick={() => fileInput.current?.click()}>
                     Choose Files
                   </Button>
+                  {photos.length > 0 && (
+                    <div className="flex justify-center gap-2 mt-3">
+                      {photos.map((photo, index) => (
+                        <img key={index} src={photo} alt={`Item photo ${index + 1}`} className="w-16 h-16 object-cover rounded" />
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -213,6 +253,7 @@ export function BuyBackProgram({ isOpen, onClose, onCreditsAdded }: BuyBackProgr
                 </Button>
                 <Button
                   onClick={handleSubmit}
+                  disabled={isSending}
                   className="flex-1 bg-gradient-to-r from-green-600 to-emerald-600 hover:from-green-700 hover:to-emerald-700"
                 >
                   Submit Request
@@ -244,7 +285,7 @@ export function BuyBackProgram({ isOpen, onClose, onCreditsAdded }: BuyBackProgr
                   <div className="bg-white rounded-lg p-3 mb-4">
                     <p className="text-sm mb-1">Reference Number</p>
                     <p className="text-xl tracking-wider text-purple-600">
-                      BB-{Math.floor(Math.random() * 100000)}
+                      {reference}
                     </p>
                   </div>
 

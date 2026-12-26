@@ -58,7 +58,7 @@ export function SizeFinder({
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="max-w-md" aria-describedby="size-finder-description">
+      <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto" aria-describedby="size-finder-description">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Ruler className="w-5 h-5" />

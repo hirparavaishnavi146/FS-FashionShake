@@ -1,6 +1,8 @@
 import { Button } from './ui/button';
 import { Mic, MicOff, Sparkles } from 'lucide-react';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import { toast } from 'sonner';
+import { isVoiceSupported, listen } from '../../lib/voice.js';
 import { motion, AnimatePresence } from 'motion/react';
 
 interface VoiceShoppingProps {
@@ -12,37 +14,33 @@ export function VoiceShopping({ onSearch }: VoiceShoppingProps) {
   const [transcript, setTranscript] = useState('');
   const [showSuggestion, setShowSuggestion] = useState(false);
 
-  useEffect(() => {
-    if (isListening) {
-      // Simulate voice recognition with realistic examples
-      const examples = [
-        'Show me black party dresses under ₹2000',
-        'Find blue denim jeans for men',
-        'Show sustainable winter jackets',
-        'Looking for white sneakers',
-        'Black dress',
-        'Casual hoodie',
-        'Eco friendly clothes',
-      ];
-      const randomExample = examples[Math.floor(Math.random() * examples.length)];
-      
-      setTimeout(() => {
-        setTranscript(randomExample);
-        setIsListening(false);
-        onSearch(randomExample);
-        
-        // Auto-clear transcript after a few seconds
-        setTimeout(() => setTranscript(''), 3000);
-      }, 2000);
-    }
-  }, [isListening, onSearch]);
+  const stopRef = useRef<(() => void) | null>(null);
+
+  // Stop the microphone if the page changes
+  useEffect(() => () => stopRef.current?.(), []);
 
   const handleToggleListening = () => {
-    if (!isListening) {
-      setTranscript('');
-      setShowSuggestion(false);
+    if (isListening) {
+      stopRef.current?.();
+      return;
     }
-    setIsListening(!isListening);
+    if (!isVoiceSupported()) {
+      toast.error('Voice search is not supported in this browser. Try Chrome.');
+      return;
+    }
+    setTranscript('');
+    setShowSuggestion(false);
+    setIsListening(true);
+    stopRef.current = listen({
+      onText: (text) => {
+        setTranscript(text);
+        onSearch(text);
+        // Auto-clear transcript after a few seconds
+        setTimeout(() => setTranscript(''), 3000);
+      },
+      onError: (message) => toast.error(message),
+      onEnd: () => setIsListening(false),
+    });
   };
 
   return (

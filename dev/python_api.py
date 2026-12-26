@@ -19,13 +19,19 @@ ROUTES = {f"/api/{p.stem}": load(p) for p in API.glob("*.py")}
 
 
 class Router(BaseHTTPRequestHandler):
-    def do_POST(self):
+    def route(self, method):
         target = ROUTES.get(self.path.split("?")[0])
         if target is None:
             self.send_error(404)
             return
-        self.run = lambda data: target.run(self, data)
-        target.do_POST(self)
+        self.__class__ = target
+        getattr(self, method)()
+
+    def do_GET(self):
+        self.route("do_GET")
+
+    def do_POST(self):
+        self.route("do_POST")
 
     def log_message(self, *args):
         pass

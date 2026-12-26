@@ -9,7 +9,7 @@ from _lib.web import JsonHandler
 
 
 class handler(JsonHandler):
-    def run(self, data):
+    def post(self, data):
         height = number_field(data, "height")
         weight = number_field(data, "weight")
         return {"size": recommend_size(height, weight)}

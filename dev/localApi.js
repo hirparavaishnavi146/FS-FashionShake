@@ -12,7 +12,7 @@ export function localApi() {
       stdio: 'inherit',
     });
     python.on('error', () =>
-      server.config.logger.error('Python not found. Install Python 3 to use search, sizes and checkout.')
+      server.config.logger.error('Python not found. Install Python 3 to use accounts, search and orders.')
     );
     const stop = () => python.kill();
     server.httpServer?.on('close', stop);
@@ -23,7 +23,10 @@ export function localApi() {
       for await (const chunk of req) chunks.push(chunk);
       const init = {
         method: req.method,
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': req.headers['content-type'] ?? '',
+          Cookie: req.headers.cookie ?? '',
+        },
         body: req.method === 'POST' ? Buffer.concat(chunks) : undefined,
       };
       let reply;
@@ -37,6 +40,8 @@ export function localApi() {
       }
       res.statusCode = reply.status;
       res.setHeader('Content-Type', reply.headers.get('Content-Type') ?? 'text/plain');
+      const cookie = reply.headers.get('Set-Cookie');
+      if (cookie) res.setHeader('Set-Cookie', cookie);
       res.end(await reply.text());
     });
   };

@@ -27,7 +27,7 @@ export function TreasureHunt({
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="max-w-md" aria-describedby="treasure-hunt-description">
+      <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto" aria-describedby="treasure-hunt-description">
         <DialogHeader>
           <DialogTitle className="text-center">
             🎁 Fashion Treasure Hunt

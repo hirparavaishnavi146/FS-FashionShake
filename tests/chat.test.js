@@ -6,7 +6,7 @@ const ask = (body) => POST(new Request('http://x/api/chat', { method: 'POST', bo
 
 test('answers a question', async () => {
   const response = await ask({ message: 'How do I PAY?' });
-  assert.match((await response.json()).reply, /UPI/);
+  assert.match((await response.json()).reply, /Cash on Delivery/);
 });
 
 test('rejects an empty message', async () => {
